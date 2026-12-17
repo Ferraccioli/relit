@@ -7,8 +7,8 @@ export const Marca = () => (
   </Link>
 );
 
-/** Formulário de um lado e a foto da clínica fechada do outro. */
-export function Metades({ frase, children }: { frase: string; children: React.ReactNode }) {
+/** Formulário de um lado e a foto da clínica do outro. */
+export function Metades({ frase, foto, alt, children }: { frase: string; foto: string; alt: string; children: React.ReactNode }) {
   return (
     <div className="r" style={{ minHeight: "100vh", display: "grid", gridTemplateColumns: "1fr 1fr", background: "#FFFFFF" }}>
       <div className="col" style={{ padding: "40px 64px" }}>
@@ -20,7 +20,7 @@ export function Metades({ frase, children }: { frase: string; children: React.Re
       <div style={{ padding: 16, position: "sticky", top: 0, height: "100vh" }}>
         <div style={{ position: "relative", height: "100%", borderRadius: 28, overflow: "hidden", background: "#0F1A2B" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src="/img/recepcao-noite.jpg" alt="Recepção de clínica fechada à noite, com um celular aceso no balcão" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "70% 60%" }} />
+          <img src={foto} alt={alt} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "center 35%" }} />
           <div style={{ position: "absolute", left: 0, right: 0, bottom: 0, padding: "120px 40px 40px", background: "linear-gradient(180deg, rgba(10,16,28,0) 0%, rgba(10,16,28,0.72) 100%)" }}>
             <p style={{ margin: 0, maxWidth: 420, color: "#FFFFFF", fontSize: 26, lineHeight: 1.2, letterSpacing: -0.6 }}>{frase}</p>
           </div>

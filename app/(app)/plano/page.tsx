@@ -7,16 +7,16 @@ import { Barra } from "@/components/Partes";
 import { Pausada } from "@/components/Pausada";
 import { Enviar } from "@/components/Enviar";
 import { Tela } from "@/components/Tela";
-import { type Pagamento, faturas, temTresMeses } from "@/lib/cobranca.ts";
-import { sql } from "@/lib/banco.ts";
-import { precoCheio } from "@/lib/dinheiro.ts";
+import { type Pagamento, faturas, temMesGratis } from "@/lib/cobranca.ts";
+import { BotaoAnalisar } from "@/components/Analisar";
+import { preco, precoCheio } from "@/lib/dinheiro.ts";
 import { lerDiagnostico, quemRetomar, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
-import { lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
-import { dataCurta, diaCurto, diaDoMes, hora, nomeDoMes } from "@/lib/tempo.ts";
-import { type Clinica, LIMITE } from "@/lib/tipos.ts";
+import { analiseDe, lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
+import { dataCurta, diaDoMes, inicioDoMes, nomeDoMes } from "@/lib/tempo.ts";
+import { type Clinica, LIMITE, PRECO } from "@/lib/tipos.ts";
 import { ComecarAcompanhamento } from "../diagnostico/Fim";
-import { CancelarAssinatura, TrocarCartao } from "./Janelas";
+import { TrocarCartao } from "./Janelas";
 
 export const metadata: Metadata = { title: "Plano e cobrança" };
 export const maxDuration = 300;
@@ -96,19 +96,22 @@ async function Acompanhamento({ c, email, agora }: { c: Clinica; email: string; 
     <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
       <div className="panel col" style={{ gap: 28 }}>
         <SeuPlano nome="Acompanhamento" chip={chip} />
-        <Preco valor="R$ 500" por="por mês" lado={ate} sob={c.assinatura === "cancelada" ? "último dia de acesso" : c.assinatura === "recusada" ? "cobrança que não passou" : "próxima cobrança"} />
+        <Preco valor={preco(PRECO.acompanhamento)} por="por mês" lado={ate} sob={c.assinatura === "cancelada" ? "último dia de acesso" : c.assinatura === "recusada" ? "cobrança que não passou" : "próxima cobrança"} />
         {c.assinatura === "cancelada" ? (
           <div className="row"><Enviar acao={manterPlano} feito="Plano mantido" className="btn">Manter o plano</Enviar></div>
         ) : (
           <div className="row" style={{ gap: 10 }}>
             {c.assinatura === "recusada" ? <Link href="/pagamento?produto=acompanhamento" className="btn">Atualizar pagamento</Link> : <Link href="/planos" className="btn">Mudar plano</Link>}
-            <CancelarAssinatura ate={ate} />
+            <BotaoAnalisar {...analiseDe(c, agora)} className="btn2" />
           </div>
         )}
       </div>
       <div className="panel col" style={{ gap: 22 }}>
         <span className="h3">Uso deste mês</span>
-        <Barra forte nome="Conversas analisadas" valor={`${mil(uso)} de ${mil(LIMITE.mes)}`} parte={uso / LIMITE.mes} />
+        <div className="col" style={{ gap: 8 }}>
+          <Barra forte nome="Conversas analisadas" valor={`${mil(uso)} de ${mil(LIMITE.mes)}`} parte={uso / LIMITE.mes} />
+          <span className="mut" style={{ fontSize: 13 }}>Cada análise lê as conversas dos últimos 30 dias. O limite volta a {mil(LIMITE.mes)} em {diaDoMes(inicioDoMes(agora, 1))}.</span>
+        </div>
         <Barra forte nome="Números conectados" valor={`${ligados} de ${numeros.length}`} parte={ligados / Math.max(1, numeros.length)} />
         <CartaoSalvo c={c} email={email} />
       </div>
@@ -117,31 +120,31 @@ async function Acompanhamento({ c, email, agora }: { c: Clinica; email: string; 
 }
 
 async function DiagnosticoPago({ c, email, contas }: { c: Clinica; email: string; contas: Pagamento[] }) {
-  const [d, tresMeses, [marcada]] = await Promise.all([lerDiagnostico(c.id, "completo"), temTresMeses(c.id), sql<{ inicio: Date }[]>`select inicio from horas_especialista where clinica_id = ${c.id}`]);
-  const retomar = d?.retrato ? (await quemRetomar(resumir(d.retrato, c, await lerServicos(c.id), d.ate).parados, d.ate)).length : null;
+  const [d, mesGratis, servicos] = await Promise.all([lerDiagnostico(c.id, "completo"), temMesGratis(c.id), lerServicos(c.id)]);
+  const retomar = d?.retrato ? (await quemRetomar(resumir(d.retrato, c, servicos, d.ate).parados, servicos, d.ate)).length : null;
   const pago = contas.find((x) => x.produto === "diagnostico" && x.pago_em);
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
         <div className="panel col" style={{ gap: 24, justifyContent: "space-between" }}>
           <SeuPlano nome="Diagnóstico completo" chip={<span className="chip ok">Pago{pago?.pago_em ? ` em ${dataCurta(pago.pago_em)}` : ""}</span>} />
-          <Preco valor="R$ 1.497" por="pagamento único" lado={d?.retrato ? `${mil(d.retrato.length)} conversas` : "Lendo as conversas"} sob={d ? `de ${diaDoMes(d.de)} a ${diaDoMes(d.ate)}` : ""} />
+          <Preco valor={preco(PRECO.diagnostico)} por="pagamento único" lado={d?.retrato ? `${mil(d.retrato.length)} conversas` : "Lendo as conversas"} sob={d ? `de ${diaDoMes(d.de)} a ${diaDoMes(d.ate)}` : ""} />
           <div className="row"><Link href="/diagnostico" className="btn2">Abrir diagnóstico</Link></div>
         </div>
         <div className="panel col" style={{ gap: 20 }}>
           <span className="h3">Incluído</span>
-          <Linha icone="pessoas" nome="Conversa com especialista" sob={marcada ? `${diaCurto(marcada.inicio)}, às ${hora(marcada.inicio)}` : "45 minutos, por vídeo"}><Link href="/diagnostico#especialista" className="btn2" style={{ height: 40, fontSize: 14 }}>{marcada ? "Ver" : "Marcar"}</Link></Linha>
+          <Linha icone="balao" nome="Motivos de perda e objeções" sob={d?.retrato ? `Lidos nas ${mil(d.retrato.length)} conversas` : "Lendo as conversas"}><Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14 }}>Abrir</Link></Linha>
           <Linha icone="lista" nome="Lista de quem retomar" sob={retomar === null ? "Com a mensagem pronta" : `${mil(retomar)} ${retomar === 1 ? "conversa" : "conversas"}, com a mensagem pronta`}><Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14 }}>Abrir</Link></Linha>
           <CartaoSalvo c={c} email={email} />
         </div>
       </div>
-      {tresMeses && (
+      {mesGratis && (
         <div className="quente row" style={{ gap: 24, padding: "24px 28px", background: "radial-gradient(90% 160% at 92% 10%, #FFC67A 0%, #FBE3C2 42%, #F7EFE4 100%)" }}>
           <div className="col" style={{ gap: 4, flex: 1 }}>
-            <span style={{ fontSize: 20, letterSpacing: -0.4 }}>Seu diagnóstico já paga 3 meses de acompanhamento</span>
-            <span style={{ fontSize: 15, color: "#6A4210" }}>A recepção recebe às 8h e às 14h quem retomar.</span>
+            <span style={{ fontSize: 20, letterSpacing: -0.4 }}>Seu primeiro mês de acompanhamento é grátis</span>
+            <span style={{ fontSize: 15, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista por chance de marcar.</span>
           </div>
-          <ComecarAcompanhamento tresMeses cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} />
+          <ComecarAcompanhamento mesGratis cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} />
         </div>
       )}
     </>
@@ -153,9 +156,10 @@ function Gratis({ feito }: { feito: Date | null }) {
     <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
       <div className="panel col" style={{ gap: 24 }}>
         <SeuPlano nome="Diagnóstico grátis" chip={<span className="chip neu">{feito ? `Feito em ${dataCurta(feito)}` : "Em andamento"}</span>} />
-        <span className="sub" style={{ fontSize: 16, lineHeight: 1.5, maxWidth: 460 }}>Com o acompanhamento, a recepção recebe todo dia a lista de quem retomar.</span>
+        <span className="sub" style={{ fontSize: 16, lineHeight: 1.5, maxWidth: 460 }}>No diagnóstico completo, a lista de quem retomar por chance de marcar, com o primeiro mês de acompanhamento grátis.</span>
         <div className="row" style={{ gap: 10 }}>
-          <Link href="/planos" className="btn">Ver planos</Link>
+          <Link href="/pagamento?produto=diagnostico" className="btn">Gerar diagnóstico completo</Link>
+          <Link href="/planos" className="btn2">Ver planos</Link>
           <Link href={feito ? "/diagnostico" : "/inicio"} className="btn2">{feito ? "Abrir meu relatório" : "Ver andamento"}</Link>
         </div>
       </div>
@@ -185,7 +189,7 @@ function Faturas({ contas, gratis }: { contas: Pagamento[]; gratis: Date | null 
           {contas.map((f) => (
             <tr key={f.id}>
               <td>{diaDoMes(f.pago_em ?? f.criado_em)}</td>
-              <td className="mut">{ITEM[f.produto]}{f.metodo === "credito" ? ", 3 meses pagos com o diagnóstico" : ""}</td>
+              <td className="mut">{ITEM[f.produto]}{f.metodo === "credito" ? ", mês grátis com o diagnóstico" : ""}</td>
               <td>{precoCheio(Number(f.valor))}</td>
               <td><span className={`chip ${f.metodo === "credito" ? "neu" : f.estado === "pago" ? "ok" : f.estado === "recusado" ? "bad" : "warn"}`}>{f.metodo === "credito" ? "Sem cobrança" : f.estado === "pago" ? "Paga" : f.estado === "recusado" ? "Recusada" : "Esperando o pagamento"}</span></td>
               <td style={{ textAlign: "right", paddingRight: 0 }}>

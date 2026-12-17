@@ -16,7 +16,7 @@ export function Pausada({ dia, mes, gestao, email }: { dia: string; mes: string;
           <div className="col" style={{ gap: 12 }}>
             <h1 className="h2">{gestao ? "Seu acompanhamento está pausado" : "A lista está pausada"}</h1>
             <span className="sub" style={{ fontSize: 16, lineHeight: 1.55 }}>
-              {gestao ? `A cobrança de ${dia} não passou. O WhatsApp segue conectado e as conversas continuam entrando. Pague para ver a lista e os relatórios de novo.` : "Fale com a gestão da clínica para voltar a receber quem retomar."}
+              {gestao ? `A cobrança de ${dia} não passou. O WhatsApp segue conectado e as conversas continuam entrando. A análise fica suspensa até o pagamento.` : "Fale com a gestão da clínica para voltar a receber quem retomar."}
             </span>
           </div>
           {gestao && (

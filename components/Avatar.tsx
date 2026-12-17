@@ -1,6 +1,6 @@
 import { iniciais } from "@/lib/nomes.ts";
 
-const CORES = { clinica: ["#15171B", "#FFFFFF"], gestao: ["#FBE3C2", "#6A4210"], recepcao: ["#E3E6EC", "#2E3440"] };
+const CORES = { clinica: ["#15171B", "#FFFFFF"], gestao: ["#FBE3C2", "#6A4210"], recepcao: ["#E3E6EC", "#2E3440"], neutro: ["#F2F2EF", "#3A3D44"] };
 
 export function Avatar({ nome, foto, de, tam }: { nome: string; foto?: string | null; de: keyof typeof CORES; tam: number }) {
   const [background, color] = CORES[de];

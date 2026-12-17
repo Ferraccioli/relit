@@ -24,9 +24,9 @@ export function CancelarAssinatura({ ate }: { ate: string }) {
   const fechar = () => setAberta(false);
   return (
     <>
-      <button type="button" className="btn3" onClick={() => setAberta(true)} style={{ marginLeft: "auto", color: "#55595F" }}>Cancelar assinatura</button>
+      <button type="button" onClick={() => setAberta(true)} style={{ alignSelf: "center", padding: 0, border: "none", background: "none", fontSize: 14, color: "#B9BBC0", textDecoration: "underline", textUnderlineOffset: 3 }}>Cancelar assinatura</button>
       {aberta && (
-        <Janela largura={560} titulo="Cancelar o acompanhamento?" sub={`Até ${ate} tudo segue igual. Depois, a recepção deixa de receber a lista e os relatórios param. As conversas são apagadas 30 dias após o último acesso.`} fechar={fechar}>
+        <Janela largura={560} titulo="Cancelar o acompanhamento?" sub={`Até ${ate} tudo segue igual. Depois, a análise para e os relatórios também. As conversas são apagadas 30 dias após o último acesso.`} fechar={fechar}>
           <div className="col" style={{ gap: 12 }}>
             <span className="lbl">Por que você quer cancelar?</span>
             <div className="row" style={{ gap: 8, flexWrap: "wrap" }}>

@@ -3,15 +3,18 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { enviarRelatorio } from "@/acoes/relatorio";
 import { Enviar } from "@/components/Enviar";
+import { Filtros } from "@/components/Filtros";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
 import { Barra, Colunas, Legenda, contaDoValor } from "@/components/Partes";
 import { Pausada } from "@/components/Pausada";
 import { Tela } from "@/components/Tela";
-import { faixa, preco, valorCurto } from "@/lib/dinheiro.ts";
-import { mesesComRelatorio, proximosPassos, relatorioDoMes } from "@/lib/painel.ts";
+import { agenciaDa } from "@/lib/agencia.ts";
+import { faixa, valorCurto } from "@/lib/dinheiro.ts";
+import { nomeDoNumero } from "@/lib/nomes.ts";
+import { filtroDa, mesesComRelatorio, proximosPassos, relatorioDoMes } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
-import { lerServicos } from "@/lib/sincronia.ts";
+import { lerNumeros, lerServicos } from "@/lib/sincronia.ts";
 import { chaveDia, diaDoMes, duracao, inicioDoMes, nomeDoMes } from "@/lib/tempo.ts";
 import { TrocarMes } from "./TrocarMes";
 
@@ -31,36 +34,37 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
   const meses = mesesComRelatorio(c, agora);
   if (!meses.length) return <Vazio sai={diaDoMes(inicioDoMes(agora, 1))} />;
 
-  const { mes: pedido } = await searchParams;
-  const mes = meses.find((m) => chaveDia(m).slice(0, 7) === pedido) ?? meses[0];
-  const r = await relatorioDoMes(c, await lerServicos(c.id), mes);
+  const q = new URLSearchParams(Object.entries(await searchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
+  const mes = meses.find((m) => chaveDia(m).slice(0, 7) === q.get("mes")) ?? meses[0];
+  const [r, numeros, agencia] = await Promise.all([relatorioDoMes(c, await lerServicos(c.id), mes, agora, filtroDa(q)), lerNumeros(c.id), agenciaDa(c)]);
   const chave = chaveDia(mes).slice(0, 7);
+  const noPdf = new URLSearchParams([...q].filter(([k]) => k !== "mes"));
   const agendaram = r.desfechos.agendou;
   const maiorRazao = r.razoes[0]?.n ?? 1;
-  const maiorValor = r.agendados[0]?.valor || 1;
   const cartoes = [
-    ["Agendaram depois de retomar", mil(agendaram), `${agendaram ? `${valorCurto(r.voltou)}, ` : ""}de ${mil(r.desfechos.total)} ${r.desfechos.total === 1 ? "retomado" : "retomados"}`, ""],
+    ["Conversas retomadas", mil(r.desfechos.total), `${agendaram === 1 ? "1 marcou" : `${mil(agendaram)} marcaram`}${r.voltou ? `, ${valorCurto(r.voltou)} na agenda` : ""}`, "Conta quando a recepção copia a mensagem ou abre no WhatsApp"],
     ["Viraram agendamento", r.emDez === null ? "-" : `${r.emDez} em 10`, `das ${mil(r.conversas)} conversas novas${r.emDezAntes === null ? "" : `. ${r.emDezAntes === 1 ? "Era" : "Eram"} ${r.emDezAntes} em 10 em ${nomeDoMes(inicioDoMes(mes, -1))}`}`, `${mil(r.agendaram)} de ${mil(r.conversas)} conversas`],
     ["Resposta no horário", duracao(r.resposta.dentro), `${r.respostaAntes === null ? "" : `era ${duracao(r.respostaAntes)}. `}Fora do horário, ${duracao(r.resposta.fora)}`, ""],
   ];
   return (
     <Tela
       titulo={`Relatório de ${nomeDoMes(mes)}`}
+      junto={meses.length > 1 && <TrocarMes atual={chave} meses={meses.map((m) => ({ chave: chaveDia(m).slice(0, 7), nome: maiuscula(nomeDoMes(m)) }))} />}
       lado={
         <>
-          {meses.length > 1 && <TrocarMes atual={chave} meses={meses.map((m) => ({ chave: chaveDia(m).slice(0, 7), nome: maiuscula(nomeDoMes(m)) }))} />}
-          {c.agencia_ativa && c.agencia_email ? (
-            <Enviar key={chave} acao={enviarRelatorio.bind(null, chave)} feito={`Enviado para ${c.agencia_nome}`} className="btn2" estilo={{ height: 44, fontSize: 14 }}><Icone nome="email" tam={16} />Enviar para a agência</Enviar>
+          <Filtros numeros={numeros.map((n) => ({ id: n.id, nome: nomeDoNumero(n) }))} />
+          {agencia ? (
+            <Enviar key={chave} acao={enviarRelatorio.bind(null, chave)} feito={`Enviado para ${agencia.nome}`} className="btn2" estilo={{ height: 44, fontSize: 14 }}><Icone nome="email" tam={16} />Enviar para a agência</Enviar>
           ) : (
             <Link href="/config/equipe" className="btn2" style={{ height: 44, fontSize: 14 }}><Icone nome="email" tam={16} />Enviar para a agência</Link>
           )}
-          <a className="btn2" href={`/api/baixar/relatorio?mes=${chave}`} download style={{ height: 44, fontSize: 14 }}><Icone nome="baixar" tam={16} />Baixar PDF</a>
+          <a className="btn2" href={`/api/baixar/relatorio?mes=${chave}&${noPdf}`} download style={{ height: 44, fontSize: 14 }}><Icone nome="baixar" tam={16} />Baixar PDF</a>
         </>
       }
     >
       <div style={{ display: "grid", gridTemplateColumns: "1.7fr 1fr 1fr 1fr", gap: 16 }}>
         <div className="quente col" style={{ gap: 28, justifyContent: "space-between" }}>
-          <span style={{ fontSize: 15, color: "#6A4210" }}>Pode entrar com quem parou</span>
+          <span style={{ fontSize: 15, color: "#6A4210" }}>Pode voltar com quem quase marcou</span>
           <div className="col" style={{ gap: 8 }}>
             <span style={{ fontSize: 56, lineHeight: 1, fontWeight: 300, letterSpacing: -2, whiteSpace: "nowrap" }} title={contaDoValor(r.valor.linhas)}>{r.parados ? faixa(r.valor.total) : "R$ 0"}</span>
             <span style={{ fontSize: 14, color: "#6A4210" }}>{r.parados === 1 ? "1 paciente parou e ainda não marcou" : `${mil(r.parados)} pacientes pararam e ainda não marcaram`}</span>
@@ -76,7 +80,7 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
           </div>
         ))}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr", gap: 16 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16 }}>
         <div className="panel col" style={{ gap: 20 }}>
           <div className="col" style={{ gap: 12 }}>
             <span className="h3">Retomados por semana</span>
@@ -87,19 +91,17 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
         <div className="panel col" style={{ gap: 18 }}>
           <div className="col" style={{ gap: 4 }}>
             <span className="h3">Por que não marcaram</span>
-            {r.desfechos.nao > 0 && <span className="mut" style={{ fontSize: 14 }}>{r.desfechos.nao === 1 ? "1 paciente, marcado" : `${mil(r.desfechos.nao)} pacientes, marcados`} pela recepção</span>}
+            {r.desfechos.nao > 0 && <span className="mut" style={{ fontSize: 14 }}>{r.desfechos.nao === 1 ? "1 paciente, lido" : `${mil(r.desfechos.nao)} pacientes, lido`} nas conversas</span>}
           </div>
           {r.razoes.map((x) => <Barra key={x.nome} nome={x.nome} valor={mil(x.n)} parte={x.n / maiorRazao} cor="#D9634A" />)}
-          {!r.razoes.length && <Sem texto="Nenhum motivo marcado no mês" />}
-        </div>
-        <div className="panel col" style={{ gap: 22 }}>
-          <span className="h3">O que agendaram</span>
-          {r.agendados.map((x) => <Barra key={x.nome} forte nome={x.nome} valor={preco(x.valor)} parte={x.valor / maiorValor} cor="#E8962E" apoio={x.n === 1 ? "1 agendou" : `${mil(x.n)} agendaram`} />)}
-          {!r.agendados.length && <Sem texto="Ninguém agendou depois de retomado" />}
+          {!r.razoes.length && <Sem texto="Ninguém deixou de marcar no mês" />}
         </div>
       </div>
       <div className="panel col" style={{ gap: 18 }}>
-        <span className="h3">Para {nomeDoMes(inicioDoMes(mes, 1))}</span>
+        <div className="col" style={{ gap: 4 }}>
+          <span className="h3">Plano de ação</span>
+          <span className="mut" style={{ fontSize: 14 }}>O que as conversas de {nomeDoMes(mes)} pedem, em ordem de impacto</span>
+        </div>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
           {proximosPassos(r, c.janela_min).map((a) => (
             <div key={a.titulo} className="col" style={{ gap: 8, padding: "22px 24px", borderRadius: 20, background: "#F7F7F5" }}>
@@ -153,7 +155,7 @@ function Vazio({ sai }: { sai: string }) {
         <div className="col" style={{ position: "absolute", left: "50%", top: "50%", transform: "translate(-50%, -50%)", width: 520, background: "#FFFFFF", borderRadius: 28, padding: 36, gap: 20, boxShadow: "0 24px 60px rgba(8,10,14,0.14)" }}>
           <Ilustra nome="relatorio" altura={120} />
           <div className="col" style={{ gap: 10 }}>
-            <h2 className="h2">O primeiro relatório sai em {sai}</h2>
+            <h2 className="h2">O primeiro relatório sai em {sai.replaceAll(" ", "\u00a0")}</h2>
             <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>Até lá, o resumo da semana chega toda segunda às 8h.</span>
           </div>
           <div className="row" style={{ gap: 10 }}>

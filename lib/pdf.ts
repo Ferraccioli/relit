@@ -96,6 +96,5 @@ type Folha = Awaited<ReturnType<typeof novoPdf>>;
 
 export function tabelaDeValor(f: Folha, linhas: LinhaDeValor[]) {
   if (!linhas.length) return;
-  f.tabela(["Serviço", "Pararam", "Costumam marcar", "Pode entrar"], linhas.map(contaDaLinha), [3, 1.2, 2, 2.4]);
-  if (linhas.some((l) => !l.taxa.medida)) f.apoio("* estimativa: ainda há poucas conversas para medir");
+  f.tabela(["Serviço", "Pararam", "Costumam marcar", "Pode voltar"], linhas.map(contaDaLinha), [3, 1.2, 2, 2.4]);
 }

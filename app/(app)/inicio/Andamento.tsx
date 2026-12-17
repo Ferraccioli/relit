@@ -1,9 +1,11 @@
 import { conectarOutraVez, seguirSemHistorico, tentarHistorico, tentarLeitura } from "@/acoes/clinica";
 import { Enviar } from "@/components/Enviar";
 import { Icone } from "@/components/Icone";
+import { faixa } from "@/lib/dinheiro.ts";
 import type { Previa } from "@/lib/painel.ts";
 import type { Numero } from "@/lib/tipos.ts";
 import { duracao, ha } from "@/lib/tempo.ts";
+import { Enquanto } from "./Enquanto";
 
 type Estado = "feito" | "agora" | "falhou" | "espera";
 
@@ -51,7 +53,11 @@ export function Andamento({ numero: n, leitura, erro, pronto, agora }: Props) {
         {n.historico === "recebendo" && (
           <>
             <Barra parte={parte} texto={n.total ? `${Math.round(parte * 100)}% · ${mil(n.recebidas)} de ${mil(n.total)} conversas` : "Pedindo o histórico ao celular"} />
-            <span className="sub" style={texto}>Avisamos por e-mail quando terminar.</span>
+            <span className="row" style={{ gap: 8, alignItems: "flex-start", padding: "10px 12px", borderRadius: 12, background: "#FDF3E4", color: "#6A4210", fontSize: 14, lineHeight: 1.45 }}>
+              <span style={{ display: "flex", paddingTop: 2 }}><Icone nome="celular" tam={16} /></span>
+              Deixe o celular da clínica ligado e com internet até terminar.
+            </span>
+            <span className="sub" style={texto}>Avisamos aqui na tela, com som, quando ficar pronto.</span>
           </>
         )}
         {n.historico === "parado" && (
@@ -91,7 +97,7 @@ export function Andamento({ numero: n, leitura, erro, pronto, agora }: Props) {
 
 const Numerao = ({ valor, texto: t }: { valor: string; texto: string }) => (
   <div className="col" style={{ gap: 6 }}>
-    <span style={{ fontSize: 40, fontWeight: 300, letterSpacing: -1.4 }}>{valor}</span>
+    <span style={{ fontSize: 40, fontWeight: 300, letterSpacing: -1.4, whiteSpace: "nowrap" }}>{valor}</span>
     <span className="mut" style={{ fontSize: 14 }}>{t}</span>
   </div>
 );
@@ -99,37 +105,18 @@ const Numerao = ({ valor, texto: t }: { valor: string; texto: string }) => (
 export function PreviaDoDiagnostico({ p, numero: n }: { p: Previa; numero: Numero }) {
   const parte = n.total ? Math.round((n.recebidas / n.total) * 100) : 0;
   const parada = n.historico === "parado";
-  const maior = Math.max(1, ...p.porHora.map((h) => h.n));
   return (
     <div className="panel col" style={{ gap: 26, opacity: parada ? 0.55 : 1 }}>
       <div className="row" style={{ gap: 10 }}>
         <span className="h3">Prévia do diagnóstico</span>
         {parte < 100 && <span className="chip warn">{parada ? `Parada em ${parte}%` : `Parcial · ${parte}% das conversas`}</span>}
       </div>
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24 }}>
-        <Numerao valor={p.n ? `${p.fechada}%` : "–"} texto="chegaram com a clínica fechada" />
-        <Numerao valor={p.foraMin === null ? "–" : duracao(p.foraMin)} texto="de espera fora do horário" />
-        <Numerao valor={p.n ? mil(p.pararam) : "–"} texto="pararam na última mensagem da clínica" />
+      <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 24 }}>
+        <Numerao valor={p.valor ? faixa(p.valor) : "-"} texto="podem voltar, até agora" />
+        <Numerao valor={p.parados === null ? "-" : mil(p.parados)} texto="com chance de marcar" />
+        <Numerao valor={p.foraMin === null ? "-" : duracao(p.foraMin)} texto="de espera fora do horário" />
       </div>
-      <div className="col" style={{ gap: 12 }}>
-        <div className="row" style={{ justifyContent: "space-between" }}>
-          <span style={{ fontSize: 15 }}>Conversas por hora do dia</span>
-          <span className="row mut" style={{ gap: 8, fontSize: 13 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: "#E8962E" }} />
-            clínica fechada
-          </span>
-        </div>
-        <div className="row" style={{ gap: 6, alignItems: "flex-end" }}>
-          {p.porHora.map((h) => (
-            <div key={h.hora} className="col" style={{ flex: 1, gap: 6, alignItems: "center" }} title={`${h.hora}h: ${h.n} conversas`}>
-              <div style={{ width: "100%", height: 120, display: "flex", alignItems: "flex-end" }}>
-                <span style={{ width: "100%", height: `${Math.max(2, (h.n / maior) * 100)}%`, borderRadius: "6px 6px 2px 2px", background: h.n && h.fechada ? "#E8962E" : "#D9D8D3", transition: "height .6s" }} />
-              </div>
-              <span className="mut" style={{ fontSize: 11 }}>{h.hora}h</span>
-            </div>
-          ))}
-        </div>
-      </div>
+      <Enquanto />
       <div className="col">
         <div className="row" style={{ justifyContent: "space-between", paddingBottom: 6 }}>
           <span style={{ fontSize: 15 }}>Quem retomar primeiro</span>
@@ -155,7 +142,7 @@ export function SemHistorico({ seguiu }: { seguiu: boolean }) {
       <span className="h3">Sem o histórico</span>
       <span className="sub" style={{ fontSize: 15, lineHeight: 1.55, maxWidth: 440 }}>O Relit analisa as conversas novas a partir de hoje. O primeiro diagnóstico sai em 7 dias.</span>
       {seguiu ? (
-        <span className="chip ok" style={{ height: 36, padding: "0 14px", fontSize: 14 }}><Icone nome="ok" tam={16} />Combinado. Avisamos por e-mail quando sair.</span>
+        <span className="chip ok" style={{ height: 36, padding: "0 14px", fontSize: 14 }}><Icone nome="ok" tam={16} />Combinado. Avisamos aqui na tela quando sair.</span>
       ) : (
         <Enviar acao={seguirSemHistorico} className="btn2" feito="Combinado">Seguir sem histórico</Enviar>
       )}

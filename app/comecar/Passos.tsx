@@ -5,27 +5,22 @@ import { conectarSimulado, salvarPasso } from "@/acoes/clinica";
 import { sair } from "@/acoes/conta";
 import { Codigo } from "@/components/Codigo";
 import { EnviarArquivo } from "@/components/EnviarArquivo";
-import { Horarios, type LinhaServico, Meta, Servicos, servicosPreenchidos } from "@/components/Horarios";
 import { Icone } from "@/components/Icone";
 import { Anel, Botao, Campo, Erro } from "@/components/Pecas";
 import { ESPECIALIDADES } from "@/lib/especialidades.ts";
-import type { Horario } from "@/lib/motor.ts";
 import { mascaraCnpj } from "@/lib/nomes.ts";
 
-const NOMES = ["Clínica", "Horário", "Serviços", "Antes de conectar", "Conectar"];
+const NOMES = ["Clínica", "Antes de conectar", "Conectar"];
 const MUDA = ["Listas de transmissão viram só leitura", "Mensagens temporárias e de visualização única desligam", "Aparelhos conectados saem e precisam entrar de novo", "O WhatsApp para Windows para de funcionar: use o WhatsApp Web", "O WhatsApp precisa ser aberto no celular pelo menos a cada 13 dias"];
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Props = { passo: number; sobre: { nome: string; cnpj: string; endereco: string; especialidade: string }; horario: Horario; janela: number; servicos: { nome: string; preco: number }[]; iaLigada: boolean };
+type Props = { passo: number; sobre: { nome: string; cnpj: string; cidade: string; especialidade: string }; iaLigada: boolean };
 
 export function Passos(p: Props) {
   const { push } = useRouter();
   const [passo, setPasso] = useState(p.passo);
   const [sobre, setSobre] = useState(p.sobre);
-  const [horario, setHorario] = useState(p.horario);
-  const [janela, setJanela] = useState(p.janela);
-  const [servicos, setServicos] = useState<LinhaServico[]>(() => p.servicos.map((s, i) => ({ chave: String(i), nome: s.nome, preco: s.preco.toLocaleString("pt-BR") })));
-  const [aceito, setAceito] = useState(p.passo > 3);
+  const [aceito, setAceito] = useState(p.passo > 1);
   const [erro, setErro] = useState<string | null>(null);
   const [conectando, setConectando] = useState(0);
   const [ocupado, comecar] = useTransition();
@@ -33,9 +28,8 @@ export function Passos(p: Props) {
   const ir = (n: number) => (setPasso(n), setErro(null));
   const continuar = () =>
     comecar(async () => {
-      if (passo === 3 && !aceito) return setErro("Marque que entendeu para continuar.");
-      const dados = [sobre, { horario, janela }, servicosPreenchidos(servicos), null][passo];
-      const falha = await salvarPasso(passo as 0 | 1 | 2 | 3, dados);
+      if (passo === 1 && !aceito) return setErro("Marque que entendeu para continuar.");
+      const falha = await salvarPasso(passo as 0 | 1, sobre);
       if (falha) return setErro(falha);
       ir(passo + 1);
     });
@@ -69,17 +63,20 @@ export function Passos(p: Props) {
         </form>
       </aside>
       <main className="col" style={{ flex: 1, padding: "40px 48px 40px 0" }}>
-        <form className="panel col" style={{ flex: 1, padding: "48px 56px", gap: 32 }} onSubmit={(e) => (e.preventDefault(), passo < 4 && !ocupado && continuar())}>
-          <span className="mut" style={{ fontSize: 14 }}>Passo {passo + 1} de 5</span>
+        <form className="panel col" style={{ flex: 1, padding: "48px 56px", gap: 32 }} onSubmit={(e) => (e.preventDefault(), passo < 2 && !ocupado && continuar())}>
+          <span className="mut" style={{ fontSize: 14 }}>Passo {passo + 1} de 3</span>
           <div className="col" style={{ maxWidth: 640, gap: 28 }}>
             {passo === 0 && (
               <>
-                <h1 className="h2">Sobre a clínica</h1>
+                <div className="col" style={{ gap: 8 }}>
+                  <h1 className="h2">Sobre a clínica</h1>
+                  <span className="sub" style={{ fontSize: 16 }}>Depois disso, é só conectar o WhatsApp para gerar o diagnóstico grátis.</span>
+                </div>
                 <div className="col" style={{ gap: 16 }}>
                   <Campo rotulo="Nome da clínica" autoFocus maxLength={80} value={sobre.nome} onChange={(e) => setSobre({ ...sobre, nome: e.target.value })} />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
                     <Campo rotulo="CNPJ" inputMode="numeric" placeholder="00.000.000/0000-00" value={sobre.cnpj} onChange={(e) => setSobre({ ...sobre, cnpj: mascaraCnpj(e.target.value) })} />
-                    <Campo rotulo="Endereço" maxLength={200} placeholder="Rua, número, bairro e cidade" value={sobre.endereco} onChange={(e) => setSobre({ ...sobre, endereco: e.target.value })} />
+                    <Campo rotulo="Cidade" maxLength={80} placeholder="Cidade, UF" value={sobre.cidade} onChange={(e) => setSobre({ ...sobre, cidade: e.target.value })} />
                   </div>
                   <label className="field">
                     <span className="lbl">Especialidade</span>
@@ -91,29 +88,12 @@ export function Passos(p: Props) {
                     </div>
                   </label>
                 </div>
+                <div style={{ padding: "16px 18px", borderRadius: 16, background: "#F7F7F5", fontSize: 15, lineHeight: 1.5, color: "#3A3D44" }}>
+                  {sobre.especialidade === "Oftalmologia" ? "Horário, serviços e preços já vêm com a média da oftalmologia. Ajuste quando quiser em Configurações." : "O horário já vem preenchido. Coloque seus serviços e preços em Configurações para ver quanto pode voltar."}
+                </div>
               </>
             )}
             {passo === 1 && (
-              <>
-                <div className="col" style={{ gap: 8 }}>
-                  <h1 className="h2">Quando a clínica atende</h1>
-                  <span className="sub" style={{ fontSize: 16 }}>Separamos o que chega com a clínica aberta e fechada.</span>
-                </div>
-                <Horarios valor={horario} mudar={setHorario} />
-                <Meta valor={janela} mudar={setJanela} />
-              </>
-            )}
-            {passo === 2 && (
-              <>
-                <div className="col" style={{ gap: 8 }}>
-                  <h1 className="h2">Serviços e preços</h1>
-                  <span className="sub" style={{ fontSize: 16 }}>Com o preço, mostramos quanto pode entrar quando a clínica retoma quem parou.</span>
-                </div>
-                <Servicos valor={servicos} mudar={(l) => (setServicos(l), setErro(null))} cabecalho />
-                <span className="hint">Sugestões para oftalmologia. Ajuste aos seus preços.</span>
-              </>
-            )}
-            {passo === 3 && (
               <>
                 <h1 className="h2">O que muda no seu WhatsApp</h1>
                 <div className="col">
@@ -132,7 +112,7 @@ export function Passos(p: Props) {
                 </button>
               </>
             )}
-            {passo === 4 && !conectando && (
+            {passo === 2 && !conectando && (
               <>
                 <h1 className="h2">Conecte o WhatsApp da clínica</h1>
                 <div className="row faixa teste" style={{ gap: 12 }}>
@@ -179,7 +159,7 @@ export function Passos(p: Props) {
             <div className="row" style={{ gap: 12, justifyContent: "flex-end" }}>
               {erro && <Erro>{erro}</Erro>}
               {passo > 0 && <button type="button" className="btn2" onClick={() => ir(passo - 1)}>Voltar</button>}
-              {passo < 4 && <Botao ocupado={ocupado}>Continuar</Botao>}
+              {passo < 2 && <Botao ocupado={ocupado}>Continuar</Botao>}
             </div>
           )}
         </form>

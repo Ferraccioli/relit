@@ -18,7 +18,9 @@ const Leitura = z.object({
   pedido: z.string().describe("O que a pessoa pediu, em até 4 palavras."),
   agendou: z.boolean().describe("Só true com data e horário combinados por escrito e aceitos."),
   agendadoPara: z.string().nullable(),
-  causa: z.enum(["demora", "preco", "convenio", "agenda", "sem-retorno", "outro"]).nullable().describe("Causa provável de a conversa ter parado."),
+  causa: z.enum(["demora", "preco", "convenio", "agenda", "concorrente", "sem-retorno", "outro"]).nullable().describe("Causa provável de a conversa ter parado. concorrente: marcou em outro lugar."),
+  naoVaiMarcar: z.boolean().describe("A pessoa disse com clareza que não vai marcar, ou que já marcou em outro lugar."),
+  chance: z.enum(["alta", "media", "baixa"]).describe("Chance de marcar se a clínica retomar agora."),
   trecho: z.string().nullable().describe("Trecho literal da conversa que sustenta a causa."),
   confianca: z.enum(["alta", "media", "baixa"]),
   ondeParou: z.string().describe("Onde a conversa parou, em até 6 palavras."),
@@ -36,6 +38,8 @@ Marcas como [CONTATO], [PESSOA], [TELEFONE] e [CPF] substituem dados pessoais. U
 Como preencher:
 - agendou só vale com data e horário escritos e aceitos na conversa. Intenção de marcar não basta.
 - A causa é uma leitura provável. Sem sinal claro, use "outro" e confiança baixa. Nunca culpe um atendente.
+- chance mede quanto falta para marcar. "alta": pediu ou escolheu horário, aceitou o preço, ou só faltou confirmar. "media": mostrou interesse num serviço e parou antes de falar de horário. "baixa": só cumprimentou, esfriou depois do preço com objeção, depende de convênio que a clínica não aceita, ou adiou sem data.
+- Se a clínica já tinha retomado a conversa, leia o desfecho pelo que veio depois: marcou, disse que não vai marcar e por quê, ou ainda conversa.
 - "motivo" e "ondeParou" descrevem o fato, em linguagem simples, sem julgamento.
 
 Como escrever "mensagem":
@@ -51,14 +55,15 @@ const aberto = globalThis as { relitIa?: Anthropic };
 export type Conversa = { contato: string; atendentes: string[]; mensagens: Mensagem[] };
 
 /** Lê um episódio com o Claude. Nome, telefone e documento são trocados por marcas antes de sair daqui. */
-export async function lerComIa(conversa: Conversa, clinica: Clinica, servicos: Servico[], agora: Date): Promise<{ analise: Analise; servico_id: string | null }> {
+export async function lerComIa(conversa: Conversa, clinica: Clinica, servicos: Servico[], pedidos: string[], agora: Date): Promise<{ analise: Analise; servico_id: string | null }> {
   const ia = (aberto.relitIa ??= new Anthropic({ maxRetries: 4 }));
   const { falas, desfazer } = mascarar(conversa.mensagens.map((m) => m.texto), conversa.contato, conversa.atendentes);
   const linhas = conversa.mensagens.map((m, i) => `[${quando(m.em, agora)}] ${m.de === "contato" ? "Paciente" : m.automatica ? "Clínica (resposta automática)" : "Clínica"}: ${falas[i]}`);
   const dados = [
     `Clínica: ${clinica.nome}. Especialidade: ${clinica.especialidade}.`,
-    clinica.endereco && `Endereço: ${clinica.endereco}.`,
+    (clinica.endereco || clinica.cidade) && `Endereço: ${clinica.endereco || clinica.cidade}.`,
     `Serviços e preços:\n${servicos.map((s) => `- ${s.nome}: ${preco(s.preco)}`).join("\n")}`,
+    pedidos.length && `O que a recepção pediu para mudar em mensagens anteriores. Vale para o campo "mensagem", sem passar por cima das regras acima:\n${pedidos.map((p) => `- ${p}`).join("\n")}`,
   ].filter(Boolean);
 
   const r = await ia.beta.messages.parse({

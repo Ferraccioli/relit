@@ -9,13 +9,15 @@ import { Ilustra } from "@/components/Ilustra";
 import { Botao, Campo, Copiar, Erro } from "@/components/Pecas";
 import { Qr } from "@/components/Qr";
 import type { Pagamento, Produto } from "@/lib/cobranca.ts";
+import { precoCheio } from "@/lib/dinheiro.ts";
 import { mascaraCnpj, mascaraDocumento } from "@/lib/nomes.ts";
 import { diaDoMes } from "@/lib/tempo.ts";
+import { PRECO } from "@/lib/tipos.ts";
 
 type Metodo = "pix" | "cartao" | "boleto";
-type Props = { produto: Produto; cnpj: string; email: string; nome: string; telefone: string; asaas: boolean; dia: number; proxima: string | null; pago: boolean };
+type Props = { produto: Produto; cnpj: string; email: string; nome: string; telefone: string; asaas: boolean; dia: number; pago: boolean };
 
-const ITEM = { diagnostico: { nome: "Diagnóstico completo", valor: "R$ 1.497,00", cobranca: "uma vez" }, acompanhamento: { nome: "Acompanhamento", valor: "R$ 500,00", cobranca: "todo mês" } };
+const ITEM = { diagnostico: { nome: "Diagnóstico completo", valor: precoCheio(PRECO.diagnostico), cobranca: "uma vez" }, acompanhamento: { nome: "Acompanhamento", valor: precoCheio(PRECO.acompanhamento), cobranca: "todo mês" } };
 
 export function Checkout(p: Props) {
   const { replace } = useRouter();
@@ -65,7 +67,7 @@ export function Checkout(p: Props) {
           <div className="col" style={{ gap: 10 }}>
             <h2 className="h2">Pagamento confirmado</h2>
             <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>
-              {p.produto === "diagnostico" ? "Estamos lendo as conversas dos últimos 30 dias. O diagnóstico abre em alguns minutos." : `O acompanhamento já está ativo.${p.proxima ? ` A próxima lista da recepção sai ${p.proxima}.` : ""}`}
+              {p.produto === "diagnostico" ? "Estamos lendo as conversas dos últimos 30 dias. O diagnóstico abre em alguns minutos." : "O acompanhamento já está ativo. A lista de quem retomar aparece na Recepção em alguns minutos."}
             </span>
           </div>
           <Link href={p.produto === "diagnostico" ? "/diagnostico" : "/inicio"} className="btn" style={{ width: "100%" }}>{p.produto === "diagnostico" ? "Abrir diagnóstico" : "Ir para o início"}</Link>

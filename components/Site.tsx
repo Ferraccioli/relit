@@ -5,8 +5,8 @@ import { Icone } from "./Icone";
 
 const PASSOS = [
   { titulo: "Conecte o WhatsApp", texto: "Crie a conta e leia o código do painel com o WhatsApp Business da recepção.", img: "conectar", alt: "Último passo do primeiro acesso: conectar o WhatsApp da clínica pelo código" },
-  { titulo: "O Relit lê o histórico", texto: "A prévia aparece enquanto ele lê. O aviso de pronto chega por e-mail.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia do diagnóstico por hora do dia" },
-  { titulo: "A recepção recebe a lista", texto: "Às 8h e às 14h, quem retomar e a mensagem pronta.", img: "recepcao-depois", alt: "Recepção no Relit depois de retomar a primeira paciente: faltam 7" },
+  { titulo: "O Relit lê o histórico", texto: "A prévia aparece enquanto ele lê. Avisamos na tela, com som, quando fica pronto.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia do que pode voltar" },
+  { titulo: "A recepção pede a análise", texto: "Quando quiser: quem tem mais chance de marcar e a mensagem pronta.", img: "recepcao-depois", alt: "Recepção no Relit depois de retomar a primeira paciente: faltam 7" },
 ];
 
 export function ComoFunciona() {
@@ -26,7 +26,7 @@ export function ComoFunciona() {
         ))}
       </div>
       <div className="view">
-        <Image key={p.img} className="shot" src={`/img/${p.img}.webp`} alt={p.alt} width={1440} height={900} sizes="(max-width: 1280px) 65vw, 800px" />
+        <Image key={p.img} className="shot" src={`/img/tela-${p.img}.webp`} alt={p.alt} width={1440} height={900} sizes="(max-width: 1280px) 65vw, 800px" />
       </div>
     </div>
   );
@@ -37,8 +37,8 @@ const PERGUNTAS = [
   ["O Relit responde os pacientes?", "Quem responde é a recepção, do mesmo número de sempre. O Relit lê as conversas e diz quem retomar e o que escrever."],
   ["Muda alguma coisa no meu WhatsApp?", "Listas de transmissão ficam só para leitura, mensagens temporárias desligam e o WhatsApp para Windows para de funcionar (o WhatsApp Web segue). O celular precisa abrir o WhatsApp pelo menos a cada 13 dias."],
   ["Quem vê as conversas?", "A gestão vê tudo. A recepção vê a lista do dia. A agência vê só números, sem conversas, nomes ou telefones."],
-  ["Quanto tempo leva o diagnóstico?", "Depende de quantas conversas o número tem. O Relit recebe o histórico, analisa e avisa por e-mail quando o relatório fica pronto."],
-  ["Posso cancelar quando quiser?", "Pode, em Plano e cobrança. O acompanhamento segue até o fim do mês pago."],
+  ["Quanto tempo leva o diagnóstico?", "Depende de quantas conversas o número tem. O Relit recebe o histórico dos últimos 30 dias, analisa e avisa na tela quando o relatório fica pronto."],
+  ["Posso cancelar quando quiser?", "Pode, em Plano e cobrança, dentro de Mudar plano. O acompanhamento segue até o fim do mês pago."],
 ];
 
 export function Perguntas() {

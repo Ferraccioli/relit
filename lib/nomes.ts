@@ -12,6 +12,9 @@ export function mascaraTelefone(v: string) {
   return `(${d.slice(0, 2)}) ${d.slice(2, meio)}${d.length > meio ? `-${d.slice(meio)}` : ""}`;
 }
 
+/** Como o número aparece nos filtros. O histórico enviado por arquivo não tem telefone. */
+export const nomeDoNumero = (n: { origem: string; telefone: string }) => (n.origem === "arquivo" ? "Arquivo" : mascaraTelefone(n.telefone));
+
 export function mascaraCnpj(v: string) {
   const d = v.replace(/\D/g, "").slice(0, 14);
   return d.replace(/^(\d{2})(\d)/, "$1.$2").replace(/^(\d{2})\.(\d{3})(\d)/, "$1.$2.$3").replace(/\.(\d{3})(\d)/, ".$1/$2").replace(/(\d{4})(\d)/, "$1-$2");

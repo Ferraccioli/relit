@@ -24,7 +24,7 @@ export const EsqueletoInicio = () => (
 );
 
 export const EsqueletoRecepcao = () => (
-  <Miolo titulo="Recepção" largura={420}>
+  <Miolo titulo="Recepção" largura={160}>
     <div className="row" style={{ flex: 1, minHeight: 0, alignItems: "stretch", gap: 16 }}>
       <div className="col" style={{ width: 400, flex: "none" }}><Linhas n={7} /></div>
       <Bloco flex={1} height="auto" borderRadius={24} />
@@ -34,8 +34,8 @@ export const EsqueletoRecepcao = () => (
 
 export const EsqueletoRelatorio = ({ titulo }: { titulo: string }) => (
   <Miolo titulo={titulo} largura={200}>
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 16 }}>{[0, 1, 2, 3].map((i) => <Bloco key={i} height={128} borderRadius={20} />)}</div>
-    <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr 1fr", gap: 16, flex: 1, minHeight: 0 }}><Bloco borderRadius={24} /><Lista n={5} /><Lista n={3} /></div>
+    <div style={{ display: "grid", gridTemplateColumns: "1.7fr 1fr 1fr 1fr", gap: 16 }}>{[0, 1, 2, 3].map((i) => <Bloco key={i} height={180} borderRadius={20} />)}</div>
+    <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16, flex: 1, minHeight: 0 }}><Bloco borderRadius={24} /><Lista n={5} /></div>
   </Miolo>
 );
 

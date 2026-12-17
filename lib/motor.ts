@@ -1,14 +1,17 @@
 import { DIA, MIN, inicioDoDia, chaveDia, partes } from "./tempo.ts";
 
-// Regras do diagnóstico: o que é uma conversa, quem parou, quanto tempo esperou e quanto pode entrar.
+// Regras do diagnóstico: o que é uma conversa, quem parou, quanto tempo esperou e quanto pode voltar.
 
 export type Faixa = { ligado: boolean; abre: string; fecha: string };
-export type Horario = { semana: Faixa; sabado: Faixa; domingo: Faixa };
+/** Uma faixa por dia da semana, de domingo (0) a sábado (6). */
+export type Horario = Faixa[];
 /** Datas fora do padrão, por dia (`2026-12-24`). Dia ausente segue o horário normal; "normal" diz que alguém já conferiu a data. */
 export type Especiais = Record<string, "normal" | "ate12" | "fechado">;
 export type Expediente = { horario: Horario; especiais: Especiais };
 
 export type Mensagem = { de: "contato" | "clinica"; em: Date; texto: string; automatica?: boolean };
+
+export type Chance = "alta" | "media" | "baixa";
 
 export type Analise = {
   comercial: boolean;
@@ -17,7 +20,11 @@ export type Analise = {
   pedido: string;
   agendou: boolean;
   agendadoPara: string | null;
-  causa: "demora" | "preco" | "convenio" | "agenda" | "sem-retorno" | "outro" | null;
+  /** A pessoa disse que não vai marcar ou que já marcou em outro lugar. */
+  naoVaiMarcar: boolean;
+  /** Chance de a pessoa marcar se a clínica retomar agora. */
+  chance: Chance;
+  causa: "demora" | "preco" | "convenio" | "agenda" | "concorrente" | "sem-retorno" | "outro" | null;
   trecho: string | null;
   confianca: "alta" | "media" | "baixa";
   ondeParou: string;
@@ -30,6 +37,9 @@ export type Analise = {
 export type Episodio = {
   id: string;
   conversa_id: string;
+  numero_id: string;
+  /** Começou por um anúncio. */
+  anuncio: boolean;
   inicio: Date;
   primeira_resposta_em: Date | null;
   ultima_em: Date;
@@ -41,18 +51,17 @@ export type Episodio = {
   analise: Analise | null;
 };
 
-export type Servico = { id: string; nome: string; preco: number };
+/** `taxa` é quantos marcam a cada 10 que perguntam. */
+export type Servico = { id: string; nome: string; preco: number; taxa: number };
 
-export const HORARIO_PADRAO: Horario = {
-  semana: { ligado: true, abre: "08:00", fecha: "17:00" },
-  sabado: { ligado: true, abre: "08:00", fecha: "12:00" },
-  domingo: { ligado: false, abre: "08:00", fecha: "12:00" },
-};
+export const HORARIO_PADRAO: Horario = [
+  { ligado: false, abre: "08:00", fecha: "12:00" },
+  ...Array.from({ length: 5 }, () => ({ ligado: true, abre: "08:00", fecha: "17:00" })),
+  { ligado: true, abre: "08:00", fecha: "12:00" },
+];
 
-/** Sete dias ou mais sem troca encerram um episódio; a próxima mensagem do contato abre outro. */
+/** Depois de sete dias sem troca, a próxima mensagem do contato abre outro episódio. */
 const SILENCIO = 7 * DIA;
-/** Conversas bem atendidas de um serviço para medir a taxa dele em vez de usar a estimativa. */
-export const MINIMO_PARA_MEDIR = 20;
 /** Abaixo disso o diagnóstico avisa que a base é pequena. */
 export const MINIMO_COMERCIAIS = 30;
 
@@ -60,8 +69,7 @@ const minutos = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.sl
 
 /** Abertura e fechamento no dia de `d`, ou `null` quando a clínica não abre. */
 export function expedienteDoDia(d: Date, e: Expediente): [Date, Date] | null {
-  const { semana } = partes(d);
-  const f = semana === 0 ? e.horario.domingo : semana === 6 ? e.horario.sabado : e.horario.semana;
+  const f = e.horario[partes(d).semana];
   const especial = e.especiais[chaveDia(d)];
   if (!f.ligado || especial === "fechado") return null;
   const abre = minutos(f.abre);
@@ -96,12 +104,15 @@ export function diasUteisDepois(de: Date, ate: Date, e: Expediente) {
   return n;
 }
 
-/** Separa a conversa em episódios abertos pelo contato. Trecho aberto pela clínica não conta como conversa iniciada. */
+/**
+ * Separa a conversa em episódios abertos pelo contato. Trecho aberto pela clínica não conta como conversa iniciada,
+ * e a retomada dela continua o episódio que tinha parado.
+ */
 export function separarEpisodios<M extends Mensagem>(mensagens: M[]): M[][] {
   const blocos: M[][] = [];
   let anterior: M | null = null;
   for (const m of mensagens) {
-    if (!anterior || m.em.getTime() - anterior.em.getTime() >= SILENCIO) blocos.push([]);
+    if (!anterior || (m.de === "contato" && m.em.getTime() - anterior.em.getTime() >= SILENCIO)) blocos.push([]);
     blocos[blocos.length - 1].push(m);
     anterior = m;
   }
@@ -113,7 +124,7 @@ export function primeiraResposta(episodio: Mensagem[]) {
   return episodio.find((m) => m.de === "clinica" && !m.automatica)?.em ?? null;
 }
 
-export type Situacao = "agendou" | "textoErrado" | "semResposta" | "parou" | "andamento" | "fora";
+export type Situacao = "agendou" | "textoErrado" | "semResposta" | "parou" | "recusou" | "andamento" | "fora";
 
 /**
  * Estado do episódio em `agora`. `parou` exige dois dias de atendimento sem retorno do contato;
@@ -123,6 +134,7 @@ export function situacao(ep: Episodio, agora: Date, e: Expediente, janelaMin: nu
   if (ep.agendou) return "agendou";
   const a = ep.analise;
   if (!a || (!a.comercial && !a.indefinida)) return "fora";
+  if (a.naoVaiMarcar) return "recusou";
   const esperando = ep.ultima_de === "contato" && minutosUteis(ep.ultima_em, agora, e) > janelaMin;
   if (a.indefinida) return esperando ? "semResposta" : "fora";
   if (a.textoErrado) return "textoErrado";
@@ -130,6 +142,19 @@ export function situacao(ep: Episodio, agora: Date, e: Expediente, janelaMin: nu
   if (ep.ultima_de === "clinica" && diasUteisDepois(ep.ultima_em, agora, e) >= 2) return "parou";
   return "andamento";
 }
+
+/**
+ * Como terminou, até `agora`, a conversa de quem a recepção retomou em `feitoEm`. `null` enquanto ainda conversam.
+ * Um "não" de hoje pode virar agendamento numa análise seguinte.
+ */
+export function desfecho(ep: Episodio, respondeu: boolean, feitoEm: Date, agora: Date, e: Expediente): { como: "agendou" | "nao"; razao: string | null } | null {
+  if (ep.agendou) return { como: "agendou", razao: null };
+  if (!respondeu) return diasUteisDepois(feitoEm, agora, e) >= 2 ? { como: "nao", razao: "Parou de responder" } : null;
+  const esperaClinica = ep.ultima_de === "contato";
+  if (ep.analise?.naoVaiMarcar || (!esperaClinica && diasUteisDepois(ep.ultima_em, agora, e) >= 2)) return { como: "nao", razao: RAZAO[ep.analise?.causa ?? "outro"] };
+  return null;
+}
+const RAZAO = { preco: "Achou caro", agenda: "Horário não serviu", concorrente: "Marcou em outro lugar", "sem-retorno": "Parou de responder", demora: "Parou de responder", convenio: "Queria usar convênio", outro: "Outro motivo" } as const;
 
 export const paradoSemMarcar = (s: Situacao) => s === "textoErrado" || s === "semResposta" || s === "parou";
 
@@ -161,33 +186,35 @@ export function primeirasRespostas(eps: Episodio[], e: Expediente) {
   return { dentro: mediana(dentro), fora: mediana(fora) };
 }
 
-export type Taxa = { de: number; ate: number; medida: boolean };
+export type Taxa = { de: number; ate: number };
 
 const ehCirurgia = (nome: string) => /cirurg|procedim|implante|laser|aplica[cç][aã]o/i.test(nome);
+/** Média do mercado usada até a clínica ajustar: 3 em cada 10 marcam cirurgia, 5 em cada 10 os outros serviços. */
+export const taxaPadrao = (servico: string) => (ehCirurgia(servico) ? 3 : 5);
 
-/**
- * Quantos em cada 10 marcam num serviço, entre as conversas respondidas dentro da meta.
- * Com menos de 20 dessas conversas vale a estimativa: 3 a 4 em cirurgia, 4 a 6 nos outros serviços.
- */
-export function taxaDoServico(servico: Servico, eps: Episodio[], agora: Date, e: Expediente, janelaMin: number): Taxa {
-  const bem = eps.filter((ep) => {
-    if (!ep.comercial || ep.servico_id !== servico.id || situacao(ep, agora, e, janelaMin) === "andamento") return false;
-    const r = ep.primeira_resposta_em;
-    return !!r && minutosUteis(ep.inicio, r, e) <= janelaMin;
-  });
-  if (bem.length < MINIMO_PARA_MEDIR) return ehCirurgia(servico.nome) ? { de: 3, ate: 4, medida: false } : { de: 4, ate: 6, medida: false };
-  const de = Math.min(9, Math.floor((bem.filter((ep) => ep.agendou).length / bem.length) * 10));
-  return { de, ate: de + 1, medida: true };
+/** Faixa em volta da taxa do serviço, perto de 20% para cada lado em números inteiros: 3 vira 3 a 4, 5 vira 4 a 6. */
+export function faixaDaTaxa(taxa: number): Taxa {
+  const largura = Math.max(1, Math.round(taxa * 0.4));
+  const de = taxa - Math.floor(largura / 2);
+  return { de, ate: Math.min(10, de + largura) };
+}
+
+/** Quanto um paciente rende se marcar. Cirurgia passa antes pela consulta, então soma as duas. */
+export function valorDoPaciente(servicoId: string | null, servicos: Servico[]) {
+  const s = servicos.find((x) => x.id === servicoId);
+  if (!s) return 0;
+  const consulta = ehCirurgia(s.nome) ? servicos.find((x) => x.id !== s.id && /consult|avalia/i.test(x.nome)) : undefined;
+  return s.preco + (consulta?.preco ?? 0);
 }
 
 export type LinhaDeValor = { servico: Servico; parados: number; taxa: Taxa; valor: [number, number] };
 
-/** Quanto pode entrar em faturamento se a clínica retomar quem parou, por serviço, do maior para o menor. */
+/** Quanto pode voltar em faturamento se a clínica retomar quem parou, por serviço, do maior para o menor. */
 export function valorParado(eps: Episodio[], servicos: Servico[], agora: Date, e: Expediente, janelaMin: number) {
   const linhas: LinhaDeValor[] = servicos
     .map((servico) => {
       const parados = eps.filter((ep) => ep.servico_id === servico.id && ep.comercial && paradoSemMarcar(situacao(ep, agora, e, janelaMin))).length;
-      const taxa = taxaDoServico(servico, eps, agora, e, janelaMin);
+      const taxa = faixaDaTaxa(servico.taxa);
       const cheio = (parados * servico.preco) / 10;
       return { servico, parados, taxa, valor: [cheio * taxa.de, cheio * taxa.ate] as [number, number] };
     })
@@ -197,29 +224,6 @@ export function valorParado(eps: Episodio[], servicos: Servico[], agora: Date, e
   return { linhas, total };
 }
 
-/** Próxima lista da recepção: 8h ou 14h de um dia em que a clínica abre. */
-export function proximaLista(agora: Date, e: Expediente) {
-  for (let i = 0; i < 15; i++) {
-    const dia = inicioDoDia(agora, i);
-    if (!expedienteDoDia(dia, e)) continue;
-    for (const h of HORAS_DA_LISTA) {
-      const t = new Date(dia.getTime() + h * 60 * MIN);
-      if (t > agora) return t;
-    }
-  }
-  return null;
-}
-
-/** Última lista que já deveria ter saído, ou `null` se nenhuma saiu nos últimos 15 dias. */
-export function ultimaLista(agora: Date, e: Expediente) {
-  for (let i = 0; i < 15; i++) {
-    const dia = inicioDoDia(agora, -i);
-    if (!expedienteDoDia(dia, e)) continue;
-    for (const h of [...HORAS_DA_LISTA].reverse()) {
-      const t = new Date(dia.getTime() + h * 60 * MIN);
-      if (t <= agora) return t;
-    }
-  }
-  return null;
-}
-const HORAS_DA_LISTA = [8, 14];
+const ORDEM: Record<Chance, number> = { alta: 0, media: 1, baixa: 2 };
+/** Ordem de retomada: quem tem mais chance, depois quem rende mais, depois quem falou por último. */
+export const porChance = (a: { chance: Chance; valor: number; ultima_em: Date }, b: { chance: Chance; valor: number; ultima_em: Date }) => ORDEM[a.chance] - ORDEM[b.chance] || b.valor - a.valor || b.ultima_em.getTime() - a.ultima_em.getTime();

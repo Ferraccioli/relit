@@ -6,7 +6,7 @@ import { Botao, Campo, CampoSenha, Erro, SenhaNova, useSenhaNova } from "@/compo
 import type { Papel } from "@/lib/tipos.ts";
 
 /** `nome` vem preenchido quando a pessoa já tem conta: aí ela só confirma a senha que já usa. */
-export function FormConvite({ token, email, papel, nome: jaTem }: { token: string; email: string; papel: Papel; nome: string | null }) {
+export function FormConvite({ token, email, papel, nome: jaTem }: { token: string; email: string; papel: Papel | null; nome: string | null }) {
   const [r, agir, ocupado] = useActionState(aceitarConvite.bind(null, token), null);
   const [nome, setNome] = useState(jaTem ?? "");
   const s = useSenhaNova();
@@ -26,11 +26,11 @@ export function FormConvite({ token, email, papel, nome: jaTem }: { token: strin
         {r?.erro && <Erro>{r.erro}</Erro>}
       </div>
       <div className="row" style={{ gap: 10, padding: "14px 16px", borderRadius: 16, background: "#F2F2EF", fontSize: 14, lineHeight: 1.45 }}>
-        <Icone nome="lista" tam={18} />
-        <span>{papel === "recepcao" ? "Todo dia você recebe a lista de quem retomar." : "Você vai ver os resultados e cuidar da conta da clínica."}</span>
+        <Icone nome={papel ? "lista" : "relatorios"} tam={18} />
+        <span>{!papel ? "Você vê só os números, sem conversas, nomes ou telefones." : papel === "recepcao" ? "Você pede a análise e recebe a lista de quem retomar." : "Você vai ver os resultados e cuidar da conta da clínica."}</span>
       </div>
       <Botao ocupado={ocupado} style={{ width: "100%" }}>
-        Entrar na equipe
+        {papel ? "Entrar na equipe" : "Ver os números"}
       </Botao>
     </form>
   );

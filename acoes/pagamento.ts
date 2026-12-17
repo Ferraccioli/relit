@@ -5,11 +5,11 @@ import { redirect } from "next/navigation";
 import { after } from "next/server";
 import { z } from "zod";
 import { json, sql } from "@/lib/banco.ts";
-import { asaasLigado, CobrancaRecusada, cobrar, conferir, confirmar, type DadosDoCartao, guardarCartao, type Pagamento, type Produto, usarTresMeses } from "@/lib/cobranca.ts";
+import { asaasLigado, CobrancaRecusada, cobrar, conferir, confirmar, type DadosDoCartao, guardarCartao, type Pagamento, type Produto, usarMesGratis } from "@/lib/cobranca.ts";
 import { enviar } from "@/lib/correio.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { acessoGestao } from "@/lib/sessao.ts";
-import { diaDoMes, horaMarcada } from "@/lib/tempo.ts";
+import { diaDoMes } from "@/lib/tempo.ts";
 
 const digitos = (n: number[]) => z.string().refine((v) => n.includes(v.replace(/\D/g, "").length));
 const Validade = z
@@ -107,10 +107,10 @@ export async function pagarBoletoDeTeste(id: string) {
   depoisDePagar(clinica.id);
 }
 
-/** Começa o acompanhamento com os três meses que o diagnóstico pago cobre. */
+/** Começa o acompanhamento no mês grátis que vem com o diagnóstico pago. */
 export async function comecarAcompanhamento() {
   const { clinica } = await acessoGestao();
-  if (!(await usarTresMeses(clinica.id))) redirect("/planos");
+  if (!(await usarMesGratis(clinica.id))) redirect("/planos");
   depoisDePagar(clinica.id);
   redirect("/inicio");
 }
@@ -126,26 +126,4 @@ export async function manterPlano() {
   const { clinica } = await acessoGestao();
   await sql`update clinicas set assinatura = 'ativa', cancelamento = null where id = ${clinica.id} and assinatura = 'cancelada' and vale_ate > now()`;
   revalidatePath("/", "layout");
-}
-
-/** Marca a conversa de 45 minutos. Devolve falso se alguém pegou o horário antes. */
-export async function marcarEspecialista(inicio: string) {
-  const { clinica, usuario } = await acessoGestao();
-  const hora = new Date(inicio);
-  if (clinica.plano === "gratis" || Number.isNaN(hora.getTime())) return false;
-  const ok = await sql.begin(async (t) => {
-    const [livre] = await t`select 1 from horas_especialista where inicio = ${hora} and inicio > now() and (clinica_id is null or clinica_id = ${clinica.id}) for update`;
-    if (!livre) return false;
-    await t`update horas_especialista set clinica_id = null, marcada_em = null where clinica_id = ${clinica.id}`;
-    await t`update horas_especialista set clinica_id = ${clinica.id}, marcada_em = now() where inicio = ${hora}`;
-    return true;
-  });
-  if (ok) {
-    const quando = horaMarcada(hora);
-    await enviar({ para: usuario.email, assunto: "Conversa com especialista marcada", corpo: `Sua conversa de 45 minutos ficou para ${quando}.\nO link da chamada chega neste e-mail antes do horário.` });
-    const admins = await sql<{ email: string }[]>`select email from autorizados where admin`;
-    for (const a of admins) await enviar({ para: a.email, assunto: `Conversa marcada: ${clinica.nome}`, corpo: `${usuario.nome} (${usuario.email}) marcou a conversa de 45 minutos para ${quando}. Envie o link da chamada.` });
-  }
-  revalidatePath("/diagnostico");
-  return ok;
 }

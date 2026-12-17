@@ -1,4 +1,4 @@
-import type { Horario } from "@/lib/motor.ts";
+import type { Chance, Horario } from "@/lib/motor.ts";
 
 /** Barra de proporção com rótulo e valor em cima. */
 export function Barra({ nome, valor, parte, cor, apoio, forte }: { nome: string; valor: string; parte: number; cor?: string; apoio?: string; forte?: boolean }) {
@@ -18,7 +18,7 @@ export function Barra({ nome, valor, parte, cor, apoio, forte }: { nome: string;
 
 type Fatia = { rotulo: string; titulo: string; total: number; agendou: number; nao: number; fechado?: boolean; hoje?: boolean };
 
-/** Colunas de retomados: agendaram embaixo, não marcaram no meio, sem desfecho em cima. */
+/** Colunas de retomados: marcaram embaixo, não marcaram no meio, ainda conversando em cima. */
 export function Colunas({ fatias, semana, altura }: { fatias: Fatia[]; semana?: boolean; altura?: number }) {
   const maior = Math.max(5, ...fatias.map((f) => f.total));
   const parte = (n: number, total: number) => `${Math.round((n / total) * 100)}%`;
@@ -31,7 +31,7 @@ export function Colunas({ fatias, semana, altura }: { fatias: Fatia[]; semana?: 
               <span className="dl" style={{ paddingBottom: 6, fontSize: 11 }}>fechado</span>
             )}
             {f.total > 0 && (
-              <div className="stk" style={{ height: `${Math.max(6, (f.total / maior) * 92)}%` }} title={`${f.titulo}: ${f.total} ${f.total === 1 ? "retomado" : "retomados"}, ${f.agendou} agendaram, ${f.nao} não marcaram`}>
+              <div className="stk" style={{ height: `${Math.max(6, (f.total / maior) * 92)}%` }} title={`${f.titulo}: ${f.total} ${f.total === 1 ? "retomado" : "retomados"}, ${f.agendou} marcaram, ${f.nao} não marcaram`}>
                 <span className="sd" style={{ flex: 1 }} />
                 <span className="p" style={{ height: parte(f.nao, f.total) }} />
                 <span className="a" style={{ height: parte(f.agendou, f.total) }} />
@@ -45,10 +45,10 @@ export function Colunas({ fatias, semana, altura }: { fatias: Fatia[]; semana?: 
   );
 }
 
-export function Legenda({ agendou, nao, sem }: { agendou: number; nao: number; sem: number }) {
+export function Legenda({ agendou, nao, conversando }: { agendou: number; nao: number; conversando: number }) {
   return (
     <div className="row" style={{ gap: 16 }}>
-      {([["#15171B", "Agendaram", agendou], ["#D9634A", "Não marcaram", nao], ["#F5C98E", "Sem desfecho", sem]] as const).map(([cor, nome, n]) => (
+      {([["#15171B", "Marcaram", agendou], ["#D9634A", "Não marcaram", nao], ["#F5C98E", "Ainda conversando", conversando]] as const).map(([cor, nome, n]) => (
         <span key={nome} className="leg">
           <i style={{ background: cor }} />
           {nome} {n}
@@ -58,9 +58,15 @@ export function Legenda({ agendou, nao, sem }: { agendou: number; nao: number; s
   );
 }
 
+/** Os três níveis de chance, na ordem de retomada. */
+export const CHANCES = { alta: "Mais chance", media: "Média", baixa: "Menos chance" } as const;
+
+/** Selo de chance, com o valor ao lado quando couber. */
+export const Selo = ({ chance, children }: { chance: Chance; children?: React.ReactNode }) => <span className={`selo ${chance}`}>{CHANCES[chance]}{children}</span>;
+
 /** Conta por trás da faixa de valor, para a dica do número. */
-export const contaDoValor = (linhas: { servico: { nome: string; preco: number }; parados: number; taxa: { de: number; ate: number; medida: boolean } }[]) =>
-  linhas.map((l) => `${l.parados} de ${l.servico.nome.toLowerCase()}: ${l.taxa.medida ? "marcam" : "estimamos que marcam"} ${l.taxa.de} a ${l.taxa.ate} em 10, a R$ ${l.servico.preco.toLocaleString("pt-BR")}`).join(". ");
+export const contaDoValor = (linhas: { servico: { nome: string; preco: number }; parados: number; taxa: { de: number; ate: number } }[]) =>
+  linhas.map((l) => `${l.parados} de ${l.servico.nome.toLowerCase()}: marcam ${l.taxa.de} a ${l.taxa.ate} em 10, a R$ ${l.servico.preco.toLocaleString("pt-BR")}`).join(". ");
 
 const DIAS = [[1, "Seg"], [2, "Ter"], [3, "Qua"], [4, "Qui"], [5, "Sex"], [6, "Sáb"], [0, "Dom"]] as const;
 const HORAS = Array.from({ length: 16 }, (_, i) => i + 7);
@@ -73,7 +79,7 @@ export function MapaDeChegada({ mapa, horario }: { mapa: Map<string, number>; ho
       <span />
       {HORAS.map((h) => <span key={h} className="hl">{h % 3 === 1 ? `${h}h` : ""}</span>)}
       {DIAS.flatMap(([dia, nome]) => {
-        const turno = dia === 0 ? horario.domingo : dia === 6 ? horario.sabado : horario.semana;
+        const turno = horario[dia];
         return [<span key={nome} className="dl">{nome}</span>, ...HORAS.map((h) => {
           const n = mapa.get(`${dia}-${h}`) ?? 0;
           const aberta = turno.ligado && h >= Number(turno.abre.slice(0, 2)) && h < Number(turno.fecha.slice(0, 2));

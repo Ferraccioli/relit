@@ -1,6 +1,6 @@
 "use client";
 import { useActionState, useEffect, useState, useTransition } from "react";
-import { acessoDaAgencia, chamarAgencia, convidar, mudarPapel, reenviarConvite, tirarDaEquipe } from "@/acoes/clinica";
+import { chamarAgencia, convidar, ligarAgencia, mudarPapel, reenviarAgencia, reenviarConvite, tirarDaEquipe } from "@/acoes/clinica";
 import { Avatar } from "@/components/Avatar";
 import { Enviar } from "@/components/Enviar";
 import { Icone } from "@/components/Icone";
@@ -11,9 +11,9 @@ import { iniciais } from "@/lib/nomes.ts";
 import type { Papel } from "@/lib/tipos.ts";
 
 export type Pessoa = { nome: string; email: string; foto: string | null; papel: Papel; convite: boolean; vencido: boolean };
-const VE = "só os números do mês por e-mail, sem conversas, nomes ou telefones.";
+const VE = "só os números da clínica, sem conversas, nomes ou telefones.";
 
-export function Equipe({ eu, pessoas, agencia }: { eu: string; pessoas: Pessoa[]; agencia: { nome: string; ativa: boolean } | null }) {
+export function Equipe({ eu, pessoas, agencia }: { eu: string; pessoas: Pessoa[]; agencia: { nome: string; ativa: boolean; entrou: boolean } | null }) {
   const [janela, setJanela] = useState<"convidar" | "agencia" | null>(null);
   const [tirar, setTirar] = useState<{ nome: string; email: string } | null>(null);
   const [enviado, setEnviado] = useState(0);
@@ -91,7 +91,7 @@ export function Equipe({ eu, pessoas, agencia }: { eu: string; pessoas: Pessoa[]
           <Ilustra nome="equipe" altura={88} centro />
           <div className="col" style={{ gap: 4, flex: 1 }}>
             <span style={{ fontSize: 18, fontWeight: 500 }}>Chame quem atende o WhatsApp</span>
-            <span className="mut" style={{ fontSize: 15 }}>A recepção recebe a lista às 8h e às 14h.</span>
+            <span className="mut" style={{ fontSize: 15 }}>A recepção pede a análise e recebe a lista de quem retomar.</span>
           </div>
           <button type="button" className="btn" onClick={() => setJanela("convidar")}>Convidar recepção</button>
         </div>
@@ -100,10 +100,16 @@ export function Equipe({ eu, pessoas, agencia }: { eu: string; pessoas: Pessoa[]
         <div className="avatar" style={{ width: 44, height: 44, background: "#FFFFFF", fontSize: 14 }}>{agencia ? iniciais(agencia.nome) : <Icone nome="predio" />}</div>
         <div className="col" style={{ gap: 3, flex: 1 }}>
           <span style={{ fontSize: 16, fontWeight: 500 }}>{agencia?.nome ?? "Agência"}</span>
-          <span className="mut" style={{ fontSize: 14 }}>{agencia ? `Recebe ${VE}` : `Pode receber ${VE}`}</span>
+          <span className="mut" style={{ fontSize: 14 }}>{agencia ? `Vê ${VE}` : `Pode ver ${VE}`}</span>
         </div>
+        {agencia?.ativa && !agencia.entrou && (
+          <>
+            <span className="chip warn">Convite enviado</span>
+            <Enviar acao={reenviarAgencia} feito="Reenviado" className="btn3" estilo={{ height: 28, fontSize: 14 }}>Reenviar</Enviar>
+          </>
+        )}
         {agencia ? (
-          <button type="button" role="switch" aria-checked={agencia.ativa} aria-label="Acesso da agência" className={agencia.ativa ? "tog on" : "tog"} disabled={ocupado} onClick={() => comecar(() => acessoDaAgencia(!agencia.ativa))} />
+          <button type="button" role="switch" aria-checked={agencia.ativa} aria-label="Acesso da agência" className={agencia.ativa ? "tog on" : "tog"} disabled={ocupado} onClick={() => comecar(() => ligarAgencia(!agencia.ativa))} />
         ) : (
           <button type="button" className="btn2" onClick={() => setJanela("agencia")} style={{ height: 40, fontSize: 14 }}>Dar acesso</button>
         )}
@@ -123,7 +129,7 @@ export function Equipe({ eu, pessoas, agencia }: { eu: string; pessoas: Pessoa[]
 }
 
 const PAPEIS = [
-  ["recepcao", "Recepção", "Vê a lista do dia e marca como terminou cada conversa."],
+  ["recepcao", "Recepção", "Pede a análise e retoma quem está na lista."],
   ["gestao", "Gestão", "Vê tudo, cuida da equipe e do plano."],
 ] as const;
 
@@ -170,7 +176,7 @@ function Agencia({ fechar }: { fechar: () => void }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [r]);
   return (
-    <Janela titulo="Dar acesso à agência" sub={`Ela recebe ${VE}`} fechar={fechar}>
+    <Janela titulo="Dar acesso à agência" sub={`Ela vê ${VE}`} fechar={fechar}>
       <form action={agir} className="col" style={{ gap: 24 }} noValidate>
         <div className="col" style={{ gap: 16 }}>
           <Campo rotulo="Nome da agência" name="nome" value={nome} onChange={(e) => setNome(e.target.value)} erro={r?.campo === "nome" ? r.erro : undefined} />

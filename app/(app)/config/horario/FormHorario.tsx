@@ -12,7 +12,7 @@ export function FormHorario(p: Props) {
   const [horario, setHorario] = useState(p.horario);
   const [especiais, setEspeciais] = useState(p.especiais);
   const [janela, setJanela] = useState(p.janela);
-  const [servicos, setServicos] = useState<LinhaServico[]>(() => p.servicos.map((s) => ({ id: s.id, chave: s.id, nome: s.nome, preco: s.preco.toLocaleString("pt-BR") })));
+  const [servicos, setServicos] = useState<LinhaServico[]>(() => p.servicos.map((s) => ({ id: s.id, chave: s.id, nome: s.nome, preco: s.preco ? s.preco.toLocaleString("pt-BR") : "", taxa: String(s.taxa) })));
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string>();
   const [ocupado, comecar] = useTransition();
@@ -30,31 +30,36 @@ export function FormHorario(p: Props) {
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "32px 40px" }}>
         <div className="col" style={{ gap: 14 }}>
           <span className="h3">Horário de atendimento</span>
-          <Horarios valor={horario} mudar={setHorario} folga={10} />
+          <Horarios valor={horario} mudar={setHorario} />
         </div>
-        <div className="col" style={{ gap: 14 }}>
-          <span className="h3">Serviços e preços</span>
-          <Servicos valor={servicos} mudar={setServicos} />
-        </div>
-        <div className="col" style={{ gap: 14 }}>
-          <span className="h3">Fim de ano</span>
-          <div className="col">
-            {p.datas.map((d) => (
-              <div key={d.chave} className="row" style={{ gap: 12, padding: "8px 0", borderTop: "1px solid #ECECE8" }}>
-                <span style={{ flex: 1, fontSize: 15 }}>{d.nome[0].toUpperCase() + d.nome.slice(1)}</span>
-                <div className="seg sm">
-                  {OPCOES.map(([v, nome]) => {
-                    const on = (especiais[d.chave] ?? "normal") === v;
-                    return <button key={v} type="button" aria-pressed={on} className={on ? "on" : ""} onClick={() => setEspeciais({ ...especiais, [d.chave]: v })}>{nome}</button>;
-                  })}
+        <div className="col" style={{ gap: 32 }}>
+          <div className="col" style={{ gap: 14 }}>
+            <span className="h3">Fim de ano</span>
+            <div className="col">
+              {p.datas.map((d) => (
+                <div key={d.chave} className="row" style={{ gap: 12, padding: "8px 0", borderTop: "1px solid #ECECE8" }}>
+                  <span style={{ flex: 1, fontSize: 15 }}>{d.nome[0].toUpperCase() + d.nome.slice(1)}</span>
+                  <div className="seg sm">
+                    {OPCOES.map(([v, nome]) => {
+                      const on = (especiais[d.chave] ?? "normal") === v;
+                      return <button key={v} type="button" aria-pressed={on} className={on ? "on" : ""} onClick={() => setEspeciais({ ...especiais, [d.chave]: v })}>{nome}</button>;
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
+          </div>
+          <div className="col" style={{ gap: 14 }}>
+            <span className="h3">Meta de resposta</span>
+            <Meta valor={janela} mudar={setJanela} />
           </div>
         </div>
-        <div className="col" style={{ gap: 14 }}>
-          <span className="h3">Meta de resposta</span>
-          <Meta valor={janela} mudar={setJanela} />
+        <div className="col" style={{ gap: 14, gridColumn: "1 / -1" }}>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="h3">Serviços, preços e quantos marcam</span>
+            <span className="mut" style={{ fontSize: 14 }}>A conta do que pode voltar usa o preço e quantos marcam a cada 10 que perguntam. Começa na média do mercado.</span>
+          </div>
+          <Servicos valor={servicos} mudar={setServicos} />
         </div>
       </div>
       <Salvar ok={ok} erro={erro} ocupado={ocupado} aoClicar={salvar} />

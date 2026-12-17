@@ -154,12 +154,13 @@ async function liberarDiagnostico(clinicaId: string) {
   if (!existe) await pedirDiagnostico(clinicaId, "completo");
 }
 
-/** Soma meses ao acompanhamento. Reativar depois de pausa conta a partir de hoje. */
+/** Soma meses ao acompanhamento e pede a primeira análise. Reativar depois de pausa conta a partir de hoje. */
 export async function liberarAcompanhamento(clinicaId: string, meses: number) {
   const c = await lerClinica(clinicaId);
   const agora = new Date();
   const base = c.vale_ate && c.vale_ate > agora ? c.vale_ate : agora;
-  await sql`update clinicas set plano = 'acompanhamento', assinatura = 'ativa', assinada_em = coalesce(assinada_em, ${agora}), vale_ate = ${somarMeses(base, meses)}, recusada_em = null, cancelamento = null where id = ${clinicaId}`;
+  await sql`update clinicas set plano = 'acompanhamento', assinatura = 'ativa', assinada_em = coalesce(assinada_em, ${agora}), vale_ate = ${somarMeses(base, meses)}, recusada_em = null, cancelamento = null,
+    analise_pedida_em = case when analisada_em is null then ${agora} else analise_pedida_em end where id = ${clinicaId}`;
   await liberarDiagnostico(clinicaId);
 }
 
@@ -170,18 +171,18 @@ export function somarMeses(d: Date, meses: number) {
   return instante(p.ano, p.mes + meses, Math.min(p.dia, ultimo), p.minuto);
 }
 
-/** O diagnóstico completo pago cobre três meses de acompanhamento, uma vez só. */
-export async function temTresMeses(clinicaId: string) {
+/** Quem pagou o diagnóstico completo ganha o primeiro mês de acompanhamento, uma vez só. */
+export async function temMesGratis(clinicaId: string) {
   const [x] = await sql<{ tem: boolean }[]>`
     select exists (select 1 from pagamentos where clinica_id = ${clinicaId} and produto = 'diagnostico' and estado = 'pago')
       and not exists (select 1 from pagamentos where clinica_id = ${clinicaId} and produto = 'acompanhamento' and estado = 'pago') as tem`;
   return x.tem;
 }
 
-export async function usarTresMeses(clinicaId: string) {
-  if (!(await temTresMeses(clinicaId))) return false;
+export async function usarMesGratis(clinicaId: string) {
+  if (!(await temMesGratis(clinicaId))) return false;
   await sql`insert into pagamentos (clinica_id, produto, valor, metodo, estado, pago_em) values (${clinicaId}, 'acompanhamento', 0, 'credito', 'pago', now())`;
-  await liberarAcompanhamento(clinicaId, 3);
+  await liberarAcompanhamento(clinicaId, 1);
   return true;
 }
 

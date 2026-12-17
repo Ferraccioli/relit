@@ -1,33 +1,47 @@
 "use client";
-import { useState } from "react";
-import { devolver, resolver } from "@/acoes/lista";
+import { useEffect, useState } from "react";
+import { darRetorno, devolver, marcarLido, resolver } from "@/acoes/lista";
+import { type Analise, BotaoAnalisar, UltimaAnalise } from "@/components/Analisar";
+import { FiltroNumero } from "@/components/FiltroNumero";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
-import { Copiar } from "@/components/Pecas";
+import { CHANCES, Selo } from "@/components/Partes";
 import { Topo } from "@/components/Topo";
 import type { ItemDaLista } from "@/lib/painel.ts";
 
-type Item = Pick<ItemDaLista, "id" | "aba" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem"> & { contato: string; espera: string; ultimaDe: string; ultimaEm: string };
-type Aba = "todos" | Item["aba"];
+type Item = Pick<ItemDaLista, "id" | "chance" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem" | "nota"> & { valor: string; lido: boolean; numero: string; contato: string; espera: string; ultimaDe: string; ultimaEm: string };
+type Aba = "todos" | Item["chance"];
+type Props = { itens: Item[]; dia: string; numeros: { id: string; nome: string }[]; analise: Analise; primeiro: string | null };
 
-const ABAS: [Aba, string][] = [["todos", "Todos"], ["novos", "Sem resposta"], ["parados", "Pararam"], ["errados", "Texto errado"]];
+const ABAS = Object.entries({ todos: "Todos", ...CHANCES }) as [Aba, string][];
 
-export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; proxima: string | null }) {
+export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
   const [aba, setAba] = useState<Aba>("todos");
-  const [escolhido, setEscolhido] = useState<string | null>(null);
+  const [numero, setNumero] = useState("");
+  const [escolhido, setEscolhido] = useState<string | null>(primeiro);
+  const [lidos, setLidos] = useState<Record<string, boolean>>({});
   const [textos, setTextos] = useState<Record<string, string>>({});
-  const [abertos, setAbertos] = useState<Record<string, boolean>>({});
   const [ultimo, setUltimo] = useState<{ id: string; aviso: string } | null>(null);
   // O clique vale na hora; o servidor confirma na próxima versão da tela.
   const [mudados, setMudados] = useState<Record<string, Item["estado"]>>({});
 
-  const todos = itens.map((i) => ({ ...i, estado: mudados[i.id] ?? i.estado }));
+  const todos = itens.filter((i) => !numero || i.numero === numero).map((i) => ({ ...i, estado: mudados[i.id] ?? i.estado }));
   const pendentes = todos.filter((i) => i.estado === "aberto");
   const feitos = todos.filter((i) => i.estado !== "aberto");
-  const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.aba === aba);
+  const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.chance === aba);
   const atual = naAba.find((i) => i.id === escolhido) ?? naAba[0];
   const texto = atual ? (textos[atual.id] ?? atual.mensagem) : "";
   const zerada = !pendentes.length;
+  const aberto = atual?.id;
+  const falta = !!atual && !atual.lido && !lidos[atual.id];
+  useEffect(() => {
+    if (aberto && falta) void marcarLido(aberto);
+  }, [aberto, falta]);
+  const abrir = (id: string) => {
+    setLidos({ ...lidos, ...(aberto && { [aberto]: true }), [id]: true });
+    setEscolhido(id);
+    setUltimo(null);
+  };
   const mandados = feitos.filter((i) => i.estado === "mandado").length;
 
   const fechar = (como: "mandado" | "fora") => {
@@ -51,31 +65,39 @@ export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; pro
       <Topo
         titulo={zerada ? "Recepção" : pendentes.length === 1 ? "1 paciente para retomar hoje" : `${pendentes.length} pacientes para retomar hoje`}
         sub={dia}
-        lado={
-          !zerada && (
-            <div className="tabs" role="tablist">
-              {ABAS.map(([chave, nome]) => (
-                <button key={chave} type="button" role="tab" aria-selected={aba === chave} className={aba === chave ? "on" : ""} onClick={() => (setAba(chave), setEscolhido(null), setUltimo(null))}>
-                  {nome}
-                  <span className="n">{chave === "todos" ? pendentes.length : pendentes.filter((i) => i.aba === chave).length}</span>
-                </button>
-              ))}
-            </div>
-          )
-        }
+        lado={<><UltimaAnalise {...analise} /><BotaoAnalisar {...analise} className="btn2" estilo={{ height: 44, fontSize: 14 }} /></>}
       />
+      {!zerada && (
+        <div className="row" style={{ justifyContent: "space-between", gap: 16 }}>
+          <div className="tabs" role="tablist">
+            {ABAS.map(([chave, nome]) => (
+              <button key={chave} type="button" role="tab" aria-selected={aba === chave} className={aba === chave ? "on" : ""} onClick={() => (setAba(chave), setEscolhido(null), setUltimo(null))}>
+                {nome}
+                <span className="n">{chave === "todos" ? pendentes.length : pendentes.filter((i) => i.chance === chave).length}</span>
+              </button>
+            ))}
+          </div>
+          <FiltroNumero numeros={numeros} valor={numero} mudar={(id) => (setNumero(id), setEscolhido(null), setUltimo(null))} />
+        </div>
+      )}
       <div className="row" style={{ flex: 1, minHeight: 0, alignItems: "stretch", gap: 16 }}>
         {(!zerada || feitos.length > 0) && (
           <div className="list">
-            {naAba.map((i) => (
-              <button key={i.id} type="button" className={i === atual ? "it on" : "it"} aria-current={i === atual || undefined} onClick={() => (setEscolhido(i.id), setUltimo(null))}>
-                <span className="top">
-                  <span style={{ fontSize: 16, fontWeight: 500 }}>{i.nome}</span>
-                  <span style={{ fontSize: 13, color: i.aba === "novos" ? "#A0560E" : "#6B6F77", whiteSpace: "nowrap" }}>{i.espera}</span>
-                </span>
-                <span style={{ fontSize: 14, lineHeight: 1.4, color: "#55595F" }}>{i.motivo}</span>
-              </button>
-            ))}
+            {naAba.map((i) => {
+              const novo = i !== atual && !i.lido && !lidos[i.id];
+              return (
+                <button key={i.id} type="button" className={i === atual ? "it on" : "it"} aria-current={i === atual || undefined} onClick={() => abrir(i.id)}>
+                  <span className="top" style={{ alignItems: "center" }}>
+                    <span className="row" style={{ gap: 8, minWidth: 0 }}>
+                      <span role={novo ? "img" : undefined} aria-label={novo ? "Não lido" : undefined} style={{ flex: "none", width: 8, height: 8, borderRadius: "50%", background: novo ? "#E8962E" : "transparent" }} />
+                      <span style={{ fontSize: 16, fontWeight: novo ? 600 : 400, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.nome}</span>
+                    </span>
+                    <Selo chance={i.chance}>{i.valor && ` · ${i.valor}`}</Selo>
+                  </span>
+                  <span style={{ fontSize: 14, lineHeight: 1.4, color: "#55595F" }}>{i.motivo}</span>
+                </button>
+              );
+            })}
             {zerada &&
               feitos.map((i) => (
                 <div key={i.id} className="row" style={{ gap: 12, padding: "12px 16px", minHeight: 64 }}>
@@ -93,10 +115,13 @@ export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; pro
             <>
               <div className="row" style={{ gap: 16, alignItems: "flex-start" }}>
                 <div className="col" style={{ gap: 10, flex: 1 }}>
-                  <div className="row" style={{ gap: 12 }}>
+                  <div className="row" style={{ gap: 12, alignItems: "baseline" }}>
                     <h2 className="h2">{atual.nome}</h2>
                     <span className="mut" style={{ fontSize: 15 }}>{atual.contato}</span>
-                    <span className="chip warn">{atual.espera}</span>
+                  </div>
+                  <div className="row" style={{ gap: 10 }}>
+                    <Selo chance={atual.chance}>{atual.valor && ` · pode render ${atual.valor}`}</Selo>
+                    <span className="mut" style={{ fontSize: 14 }}>Esperando {atual.espera}</span>
                   </div>
                   <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>{atual.motivo}</span>
                 </div>
@@ -109,24 +134,16 @@ export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; pro
                   <span style={{ fontSize: 16, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{atual.ultima}</span>
                 </div>
               </div>
-              <label className="col" style={{ gap: 10 }}>
+              <label className="col" style={{ gap: 10, flex: "0 1 198px", minHeight: 128 }}>
                 <span className="lbl">Mensagem pronta, edite se quiser</span>
                 <textarea className="edit" value={texto} onChange={(e) => setTextos({ ...textos, [atual.id]: e.target.value })} />
               </label>
+              <Serve key={atual.id} id={atual.id} nota={atual.nota} />
               <span style={{ flex: 1 }} />
-              {abertos[atual.id] ? (
-                <div className="row" style={{ gap: 10 }}>
-                  <button type="button" className="btn" onClick={() => fechar("mandado")}><Icone nome="check" tam={18} />Já mandei</button>
-                  <a className="btn2" href={link} target="_blank" rel="noopener">Abrir de novo</a>
-                  <span className="mut" style={{ fontSize: 15, marginLeft: 6 }}>A conversa abriu em outra aba</span>
-                </div>
-              ) : (
-                <div className="row" style={{ gap: 10 }}>
-                  <a className="btn wa" href={link} target="_blank" rel="noopener" onClick={() => (setAbertos({ ...abertos, [atual.id]: true }), setUltimo(null))}><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>
-                  <Copiar key={atual.id} texto={texto} icone feito="Copiada">Copiar mensagem</Copiar>
-                  <button type="button" className="btn2" onClick={() => fechar("mandado")}><Icone nome="check" tam={18} />Já mandei</button>
-                </div>
-              )}
+              <div className="row" style={{ gap: 10 }}>
+                <a className="btn wa" href={link} target="_blank" rel="noopener" onClick={() => fechar("mandado")}><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>
+                <button type="button" className="btn2" onClick={() => void navigator.clipboard.writeText(texto).then(() => fechar("mandado"))}><Icone nome="copiar" tam={18} />Copiar mensagem</button>
+              </div>
             </>
           )}
           {!atual && !zerada && (
@@ -143,7 +160,7 @@ export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; pro
                 <h2 className="h1" style={{ fontSize: 40 }}>{feitos.length ? "Lista zerada" : "Ninguém esperando"}</h2>
                 <span className="sub" style={{ fontSize: 17 }}>
                   {mandados === 1 ? "1 paciente retomado hoje. " : mandados ? `${mandados} pacientes retomados hoje. ` : ""}
-                  {proxima && `A próxima lista sai ${proxima}.`}
+                  Peça uma nova análise quando quiser.
                 </span>
               </div>
             </div>
@@ -157,5 +174,37 @@ export function Lista({ itens, dia, proxima }: { itens: Item[]; dia: string; pro
         </div>
       )}
     </main>
+  );
+}
+
+/** Nota da mensagem pronta. O que a recepção escreve ensina as próximas. */
+function Serve({ id, nota: inicial }: { id: string; nota: Item["nota"] }) {
+  const [nota, setNota] = useState(inicial);
+  const [escrevendo, setEscrevendo] = useState(false);
+  const [texto, setTexto] = useState("");
+  const avaliar = (n: "boa" | "ruim") => {
+    const nova = nota === n ? null : n;
+    setNota(nova);
+    setEscrevendo(nova === "ruim");
+    void darRetorno(id, nova, texto);
+  };
+  const guardar = () => {
+    if (!texto.trim()) return;
+    // Quem só escreve está pedindo mudança.
+    setNota(nota ?? "ruim");
+    void darRetorno(id, nota ?? "ruim", texto);
+  };
+  return (
+    <div className="col" style={{ gap: 12, maxWidth: 660 }}>
+      <div className="row" style={{ gap: 8 }}>
+        <span className="mut" style={{ fontSize: 14 }}>A mensagem serve?</span>
+        {([["boa", "Serve", "joinha"], ["ruim", "Não serve", "joinhaBaixo"]] as const).map(([n, rotulo, icone]) => (
+          <button key={n} type="button" className={nota === n ? "redondo on" : "redondo"} aria-label={rotulo} title={rotulo} aria-pressed={nota === n} onClick={() => avaliar(n)}><Icone nome={icone} tam={18} /></button>
+        ))}
+        <button type="button" className="act" aria-expanded={escrevendo} onClick={() => setEscrevendo(!escrevendo)}>Escrever</button>
+        <span className="mut" role="status" style={{ fontSize: 13 }}>{nota && "Obrigado, isso ensina as próximas mensagens"}</span>
+      </div>
+      {escrevendo && <input className="opina" type="text" maxLength={500} value={texto} onChange={(e) => setTexto(e.target.value)} onBlur={guardar} onKeyDown={(e) => e.key === "Enter" && guardar()} aria-label="O que mudaria na mensagem" placeholder="O que faltou ou o que você mudaria?" />}
+    </div>
   );
 }

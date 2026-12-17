@@ -1,38 +1,40 @@
 import "server-only";
 import { json, sql } from "./banco.ts";
-import { enviar } from "./correio.ts";
 import { preco } from "./dinheiro.ts";
-import { conversasDoDia, type Cenario, type ConversaFicticia, type Leitura } from "./gerador.ts";
+import { type Cenario, continuar, type ConversaFicticia, conversasDoDia, diaDaChave, type Leitura } from "./gerador.ts";
 import { iaLigada, lerComIa } from "./ia.ts";
-import { type Analise, type Episodio, type Expediente, type Mensagem, type Servico, paradoSemMarcar, primeiraResposta, separarEpisodios, situacao, ultimaLista } from "./motor.ts";
-import { DIA, inicioDoDia, inicioDoMes } from "./tempo.ts";
-import { type Clinica, type Numero, DIAS_SEM_ABRIR, LIMITE } from "./tipos.ts";
+import { mascarar } from "./mascara.ts";
+import { type Analise, type Episodio, type Expediente, type Mensagem, type Servico, desfecho, paradoSemMarcar, primeiraResposta, separarEpisodios, situacao, valorDoPaciente } from "./motor.ts";
+import { DIA, inicioDoDia, inicioDoMes, ultimaVez } from "./tempo.ts";
+import { type Clinica, type Numero, type Papel, DIAS_SEM_ABRIR, LIMITE } from "./tipos.ts";
 
 /** Dias para trás em que uma conversa simulada ainda pode receber mensagem. */
 const CAUDA = 9;
-const POR_LISTA = 20;
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 export async function lerClinica(id: string) {
   const [clinica] = await sql<Clinica[]>`select * from clinicas where id = ${id}`;
   return clinica;
 }
-export const lerServicos = (clinicaId: string) => sql<Servico[]>`select id, nome, preco from servicos where clinica_id = ${clinicaId} order by ordem`;
+export const lerServicos = (clinicaId: string) => sql<Servico[]>`select id, nome, preco, taxa from servicos where clinica_id = ${clinicaId} order by ordem`;
 export const lerNumeros = (clinicaId: string) => sql<Numero[]>`select * from numeros where clinica_id = ${clinicaId} order by conectado_em`;
 export const expediente = (c: Clinica): Expediente => ({ horario: c.horario, especiais: c.especiais });
 
-/** A recepção recebe lista enquanto o acompanhamento vale: ativo, recusado há pouco ou cancelado com período pago. */
+/** O acompanhamento vale enquanto está ativo, recusado há pouco ou cancelado com período pago. */
 export function acompanhando(c: Clinica, agora = new Date()) {
   if (c.plano !== "acompanhamento") return false;
   if (c.assinatura === "cancelada") return !!c.vale_ate && c.vale_ate > agora;
   return c.assinatura === "ativa" || c.assinatura === "recusada";
 }
 
+/** Cada análise custa, então cobrança recusada ou assinatura pausada suspendem o pedido. */
+export const podeAnalisar = (c: Clinica, agora = new Date()) => acompanhando(c, agora) && c.assinatura !== "recusada";
+
 export function cenarioDa(c: Clinica, servicos: Servico[]): Cenario {
   const valor = (r: RegExp, padrao: number) => preco(servicos.find((s) => r.test(s.nome))?.preco ?? padrao);
   return {
     clinica: c.nome,
-    endereco: c.endereco || "frente ao shopping",
+    endereco: c.endereco || c.cidade || "frente ao shopping",
     precos: { pterigio: valor(/pter/i, 2500), catarata: valor(/catar/i, 4000), consulta: valor(/consult/i, 170) },
     expediente: expediente(c),
   };
@@ -40,7 +42,7 @@ export function cenarioDa(c: Clinica, servicos: Servico[]): Cenario {
 
 const primeiroDia = (n: Numero) => inicioDoDia(n.conectado_em, n.sem_historico_em ? 0 : -n.historico_dias);
 
-export async function receberHistorico(n: Numero, c: Cenario, ritmo: number, renovar: () => Promise<unknown>) {
+export async function receberHistorico(n: Numero, c: Cenario, ritmo: number, aCadaBloco: () => Promise<unknown>) {
   const dias: ConversaFicticia[][] = [];
   for (let d = inicioDoDia(n.conectado_em); d >= primeiroDia(n); d = inicioDoDia(d, -1)) dias.push(conversasDoDia(n.semente, d, c).map((x) => ate(x, n.conectado_em)).filter((x) => x.mensagens.length));
   const total = dias.reduce((s, d) => s + d.length, 0);
@@ -51,7 +53,7 @@ export async function receberHistorico(n: Numero, c: Cenario, ritmo: number, ren
     await gravarConversas(n, bloco);
     const [atual] = await sql<{ historico: string }[]>`update numeros set recebidas = least(total, ${dias.slice(0, i + 3).flat().length}) where id = ${n.id} returning historico`;
     if (atual?.historico !== "recebendo") return;
-    await renovar();
+    await aCadaBloco();
     if (ritmo) await espera(ritmo);
   }
   await sql`update numeros set historico = 'completo', ate = ${n.conectado_em} where id = ${n.id}`;
@@ -62,9 +64,16 @@ export const ate = (c: ConversaFicticia, t: Date): ConversaFicticia => ({ ...c, 
 
 export async function receberNovas(n: Numero, c: Cenario, agora: Date) {
   const inicio = new Date(Math.max(primeiroDia(n).getTime(), inicioDoDia(n.ate ?? n.conectado_em, -CAUDA).getTime()));
+  const retomados = await sql<{ chave: string; id: string; feito_em: Date; mensagem: string }[]>`
+    select c.chave, i.id, i.feito_em, i.mensagem from itens i join episodios e on e.id = i.episodio_id join conversas c on c.id = e.conversa_id
+    where c.numero_id = ${n.id} and i.estado = 'mandado' and i.feito_em > ${new Date(inicio.getTime() - CAUDA * DIA)} order by i.feito_em`;
+  // Retomada pode cair numa conversa mais antiga que a cauda: o dia dela entra também.
+  const dias = new Set(retomados.map((r) => inicioDoDia(diaDaChave(r.chave)).getTime()));
+  for (let d = inicio; d <= agora; d = inicioDoDia(d, 1)) dias.add(d.getTime());
   const novas: ConversaFicticia[] = [];
-  for (let d = inicio; d <= agora; d = inicioDoDia(d, 1)) {
-    for (const x of conversasDoDia(n.semente, d, c)) {
+  for (const d of dias) {
+    for (const original of conversasDoDia(n.semente, new Date(d), c)) {
+      const x = retomados.filter((r) => r.chave === original.chave).reduce((conversa, r) => continuar(conversa, r, c), original);
       if (n.sem_historico_em && x.mensagens[0].em < n.conectado_em) continue;
       const visivel = ate(x, agora);
       if (visivel.mensagens.some((m) => !n.ate || m.em > n.ate)) novas.push(visivel);
@@ -74,13 +83,16 @@ export async function receberNovas(n: Numero, c: Cenario, agora: Date) {
   await sql`update numeros set ate = ${agora} where id = ${n.id}`;
 }
 
-type Entrada = { chave: string; nome: string; telefone?: string | null; mensagens: (Mensagem & { leitura?: Leitura })[] };
+/** Texto que o WhatsApp põe na conversa de quem toca num anúncio. */
+const DE_ANUNCIO = /tenho interesse e queria mais informações/i;
+
+type Entrada = { chave: string; nome: string; anuncio?: boolean; telefone?: string | null; mensagens: (Mensagem & { leitura?: Leitura })[] };
 
 /** Grava conversas e mensagens que ainda não existem e refaz os episódios das conversas tocadas. */
 export async function gravarConversas(n: Pick<Numero, "id" | "clinica_id">, conversas: Entrada[]) {
   for (let i = 0; i < conversas.length; i += 200) {
     const bloco = conversas.slice(i, i + 200);
-    const linhas = bloco.map((c) => ({ clinica_id: n.clinica_id, numero_id: n.id, chave: c.chave, nome: c.nome, telefone: c.telefone ?? null, roteiro: c.mensagens[0]?.leitura ? json(c.mensagens.map((m) => m.leitura)) : null }));
+    const linhas = bloco.map((c) => ({ clinica_id: n.clinica_id, numero_id: n.id, chave: c.chave, nome: c.nome, telefone: c.telefone ?? null, anuncio: c.anuncio ?? DE_ANUNCIO.test(c.mensagens.find((m) => m.de === "contato")?.texto ?? ""), roteiro: c.mensagens[0]?.leitura ? json(c.mensagens.map((m) => m.leitura)) : null }));
     if (!linhas.length) return;
     const gravadas = await sql<{ id: string; chave: string }[]>`
       insert into conversas ${sql(linhas)} on conflict (numero_id, chave) do update set roteiro = excluded.roteiro, nome = excluded.nome returning id, chave`;
@@ -96,6 +108,9 @@ export async function gravarConversas(n: Pick<Numero, "id" | "clinica_id">, conv
     }
   }
 }
+
+/** Situação da análise para o botão "Analisar agora". */
+export const analiseDe = (c: Clinica, agora: Date) => ({ ultima: c.analisada_em && ultimaVez(c.analisada_em, agora), rodando: !!c.analise_pedida_em, pode: podeAnalisar(c, agora) });
 
 /** Lê os episódios que mudaram desde a última leitura. Conversa fictícia sem IA ligada usa a leitura que veio com ela. */
 export async function lerEpisodios(ids: string[], clinica: Clinica, servicos: Servico[], renovar: () => Promise<unknown>) {
@@ -119,11 +134,12 @@ export async function lerEpisodios(ids: string[], clinica: Clinica, servicos: Se
   let falhas = 0;
   const fila = [...comIa];
   const atendentes = [clinica.nome];
+  const pedidos = fila.length ? await pedidosDaRecepcao(clinica.id) : [];
   const operario = async () => {
     for (let e = fila.shift(); e; e = fila.shift()) {
       const mensagens = await sql<Mensagem[]>`select de, em, texto, automatica from mensagens where conversa_id = ${e.conversa_id} and em between ${e.inicio} and ${e.ultima_em} order by ordem`;
       try {
-        const r = await lerComIa({ contato: e.nome, atendentes, mensagens }, clinica, servicos, new Date());
+        const r = await lerComIa({ contato: e.nome, atendentes, mensagens }, clinica, servicos, pedidos, new Date());
         await gravarLeituras([{ id: e.id, ...r }]);
       } catch (erro) {
         falhas++;
@@ -136,12 +152,28 @@ export async function lerEpisodios(ids: string[], clinica: Clinica, servicos: Se
   return { falhas, semLeitura: alvo.length - comIa.length - prontas.length };
 }
 
+/** O que a recepção escreveu nas últimas mensagens que não serviram, sem dado do paciente. */
+async function pedidosDaRecepcao(clinicaId: string) {
+  const notas = await sql<{ texto: string; nome: string }[]>`
+    select r.texto, c.nome from retornos r join itens i on i.id = r.item_id join episodios e on e.id = i.episodio_id join conversas c on c.id = e.conversa_id
+    where i.clinica_id = ${clinicaId} and r.nota = 'ruim' and r.texto <> '' order by r.criado_em desc limit 12`;
+  return notas.map((n) => mascarar([n.texto], n.nome).falas[0]);
+}
+
 async function gravarLeituras(linhas: { id: string; analise: Analise; servico_id: string | null }[]) {
   await sql`
     update episodios e set analise = x.analise, servico_id = x.servico_id, analisadas = e.mensagens,
       comercial = (x.analise->>'comercial')::boolean, agendou = (x.analise->>'agendou')::boolean
     from jsonb_to_recordset(${json(linhas)}) as x(id uuid, analise jsonb, servico_id uuid) where e.id = x.id`;
 }
+
+/** Episódio como as contas usam, com o número e a origem da conversa. */
+export const EPISODIOS = sql`
+  select e.id, e.conversa_id, c.numero_id, c.anuncio, e.inicio, e.primeira_resposta_em, e.ultima_em, e.ultima_de, e.mensagens, e.servico_id, e.comercial, e.agendou, e.analise
+  from episodios e join conversas c on c.id = e.conversa_id`;
+
+/** Deixa um aviso que aparece na tela de quem estiver com o Relit aberto. Sem papel, vale para a equipe toda. */
+export const notificar = (clinicaId: string, papel: Papel | null, texto: string, link: string) => sql`insert into notificacoes (clinica_id, papel, texto, link) values (${clinicaId}, ${papel}, ${texto}, ${link})`;
 
 export async function fecharDiagnosticos(clinica: Clinica, servicos: Servico[], renovar: () => Promise<unknown>) {
   const [n] = await sql<Numero[]>`select * from numeros where clinica_id = ${clinica.id} order by conectado_em limit 1`;
@@ -164,10 +196,9 @@ export async function fecharDiagnosticos(clinica: Clinica, servicos: Servico[], 
       await sql`update diagnosticos set erro = ${semLeitura ? "sem-ia" : "falha"} where id = ${d.id}`;
       continue;
     }
-    const retrato = await sql<Episodio[]>`select id, conversa_id, inicio, primeira_resposta_em, ultima_em, ultima_de, mensagens, servico_id, comercial, agendou, analise from episodios where id = any(${d.episodios}::uuid[]) order by inicio desc`;
+    const retrato = await sql<Episodio[]>`${EPISODIOS} where e.id = any(${d.episodios}::uuid[]) order by e.inicio desc`;
     await sql`update diagnosticos set retrato = ${json(retrato)}, pronto_em = now(), erro = null where id = ${d.id}`;
-    const gestores = await sql<{ email: string }[]>`select u.email from membros m join usuarios u on u.id = m.usuario_id where m.clinica_id = ${clinica.id} and m.papel = 'gestao'`;
-    for (const g of gestores) await enviar({ para: g.email, assunto: d.tipo === "gratis" ? "Seu diagnóstico está pronto" : "Seu diagnóstico completo está pronto", corpo: `O Relit terminou de ler ${d.episodios.length} conversas da ${clinica.nome}.\nAbra o diagnóstico para ver quanto pode entrar com quem parou.` });
+    await notificar(clinica.id, "gestao", d.tipo === "gratis" ? "Seu diagnóstico ficou pronto" : "Seu diagnóstico completo ficou pronto", "/diagnostico");
   }
 }
 
@@ -199,33 +230,53 @@ export async function lerPendentes(clinica: Clinica, servicos: Servico[], renova
   await lerEpisodios(pendentes.map((p) => p.id), clinica, servicos, renovar);
 }
 
+/** Lê nas conversas como terminou cada retomada feita desde `desde`. */
+export async function lerDesfechos(clinica: Clinica, desde: Date, agora: Date) {
+  const e = expediente(clinica);
+  // Quem volta a escrever depois de uma semana abre outro episódio: vale o mais novo da conversa.
+  const retomados = await sql<(Episodio & { item: string; feito_em: Date; respondeu: boolean })[]>`
+    select distinct on (i.id) i.id as item, i.feito_em, e.*, c.numero_id, c.anuncio,
+      exists (select 1 from mensagens m where m.conversa_id = c.id and m.de = 'contato' and m.em > i.feito_em) as respondeu
+    from itens i join episodios o on o.id = i.episodio_id join conversas c on c.id = o.conversa_id join episodios e on e.conversa_id = c.id and e.inicio >= o.inicio
+    where i.clinica_id = ${clinica.id} and i.estado = 'mandado' and i.feito_em >= ${desde} order by i.id, e.inicio desc`;
+  const linhas = retomados.map((r) => {
+    const d = desfecho(r, r.respondeu, r.feito_em, agora, e);
+    return { id: r.item, como: d?.como ?? null, razao: d?.razao ?? null };
+  });
+  await sql`
+    update itens i set desfecho = x.como, razao = x.razao, desfecho_em = case when i.desfecho is distinct from x.como then now() else i.desfecho_em end
+    from jsonb_to_recordset(${json(linhas)}) as x(id uuid, como text, razao text) where i.id = x.id and (i.desfecho, i.razao) is distinct from (x.como, x.razao)`;
+}
+
 /**
- * Coloca na lista quem parou nos últimos 14 dias, às 8h e às 14h, e tira quem já voltou a falar ou marcou.
+ * Coloca na lista quem parou nos últimos 14 dias e tira quem já voltou a falar ou marcou.
  * Quem já recebeu a retomada, ou saiu da lista, só volta se escrever de novo.
  */
-export async function montarLista(clinica: Clinica, agora: Date) {
+export async function montarLista(clinica: Clinica, servicos: Servico[], agora: Date) {
   const e = expediente(clinica);
-  const abertos = await sql<(Episodio & { item: string })[]>`select ep.*, i.id as item from itens i join episodios ep on ep.id = i.episodio_id where i.clinica_id = ${clinica.id} and i.estado = 'aberto'`;
-  const resolvidos = abertos.filter((ep) => !paradoSemMarcar(situacao(ep, agora, e, clinica.janela_min))).map((ep) => ep.item);
-  if (resolvidos.length) await sql`delete from itens where id = any(${resolvidos}::uuid[])`;
+  const parou = (ep: Episodio) => paradoSemMarcar(situacao(ep, agora, e, clinica.janela_min));
+  const abertos = await sql<(Episodio & { item: string; na_lista: number })[]>`select ep.*, i.id as item, i.mensagens as na_lista from itens i join episodios ep on ep.id = i.episodio_id where i.clinica_id = ${clinica.id} and i.estado = 'aberto'`;
+  const mudaram = abertos.filter((ep) => !parou(ep) || ep.mensagens !== ep.na_lista).map((ep) => ep.item);
+  if (mudaram.length) await sql`delete from itens where id = any(${mudaram}::uuid[])`;
 
-  const turno = ultimaLista(agora, e);
-  if (!turno || (clinica.listas_ate && clinica.listas_ate >= turno)) return;
   const candidatos = await sql<Episodio[]>`
     select ep.* from episodios ep where ep.clinica_id = ${clinica.id} and ep.analise is not null and not ep.agendou and ep.ultima_em > ${inicioDoDia(agora, -14)}
       and not exists (select 1 from itens i where i.episodio_id = ep.id and (i.estado = 'aberto' or i.mensagens = ep.mensagens or ep.ultima_de = 'clinica'))`;
-  const aba = { textoErrado: "errados", semResposta: "novos", parou: "parados" } as const;
-  const peso = { novos: 0, errados: 1, parados: 2 };
   const novos = candidatos
-    .flatMap((ep) => {
-      const s = situacao(ep, agora, e, clinica.janela_min);
-      return paradoSemMarcar(s) ? [{ ep, aba: aba[s as keyof typeof aba] }] : [];
-    })
-    .sort((a, b) => peso[a.aba] - peso[b.aba] || b.ep.ultima_em.getTime() - a.ep.ultima_em.getTime())
-    .slice(0, POR_LISTA)
-    .map(({ ep, aba }) => ({ clinica_id: clinica.id, episodio_id: ep.id, aba, mensagens: ep.mensagens, mensagem: ep.analise!.mensagem, entrou_em: turno }));
+    .filter((ep) => parou(ep) && ep.analise!.mensagem)
+    .map((ep) => ({ clinica_id: clinica.id, episodio_id: ep.id, mensagens: ep.mensagens, mensagem: ep.analise!.mensagem, chance: ep.analise!.chance, valor: valorDoPaciente(ep.servico_id, servicos), entrou_em: agora }));
   if (novos.length) await sql`insert into itens ${sql(novos)} on conflict do nothing`;
-  await sql`update clinicas set listas_ate = ${turno} where id = ${clinica.id}`;
+}
+
+/** Faz a análise que alguém pediu: lê as conversas novas, vê como terminaram as retomadas e refaz a lista. */
+export async function analisar(clinica: Clinica, servicos: Servico[], renovar: () => Promise<unknown>) {
+  const agora = new Date();
+  await lerPendentes(clinica, servicos, renovar);
+  await lerDesfechos(clinica, inicioDoDia(agora, -30), agora);
+  await montarLista(clinica, servicos, agora);
+  await sql`update clinicas set analisada_em = ${agora}, analise_pedida_em = null where id = ${clinica.id}`;
+  const [{ n, alta }] = await sql<{ n: number; alta: number }[]>`select count(*)::int as n, count(*) filter (where chance = 'alta')::int as alta from itens where clinica_id = ${clinica.id} and estado = 'aberto'`;
+  return { n, alta };
 }
 
 /** Dias que faltam para o WhatsApp desligar por ficar sem abrir no celular. */

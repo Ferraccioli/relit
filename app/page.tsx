@@ -3,14 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { Icone } from "@/components/Icone";
 import { ComoFunciona, Perguntas } from "@/components/Site";
+import { preco } from "@/lib/dinheiro.ts";
+import { PRECO } from "@/lib/tipos.ts";
 import "./site.css";
 
 export const metadata: Metadata = { title: { absolute: "Relit: quem parou de ser atendido no WhatsApp da clínica" } };
 
 const PLANOS = [
   { nome: "Diagnóstico grátis", preco: "R$ 0", quando: "uma vez", botao: "Fazer grátis", tem: ["As 100 conversas mais recentes", "Relatório de uma página", "Três ações para a semana"] },
-  { nome: "Diagnóstico completo", preco: "R$ 1.497", quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem parou, com a mensagem para cada um", "Conversa de 45 minutos com especialista"] },
-  { nome: "Acompanhamento", preco: "R$ 500", quando: "por mês", botao: "Assinar", tem: ["Lista da recepção às 8h e às 14h", "Resumo toda segunda", "Relatório do mês para você e a agência"], destaque: true },
+  { nome: "Diagnóstico completo", preco: preco(PRECO.diagnostico), quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem tem mais chance de marcar, com a mensagem", "Primeiro mês de acompanhamento grátis"] },
+  { nome: "Acompanhamento", preco: preco(PRECO.acompanhamento), quando: "por mês", botao: "Assinar", tem: ["Análise sempre que a recepção pedir", "Resumo toda segunda", "Relatório do mês para você e a agência"], destaque: true },
 ];
 const PAPEIS = [["balao", "Recepção", "A lista do dia"], ["grafico", "Gestão", "Tudo, e o plano"], ["cadeado", "Agência", "Só os números"]] as const;
 const menor = { fontSize: "clamp(34px,3.6vw,48px)" };
@@ -35,21 +37,24 @@ export default function Site() {
           <section className="hero">
             <h1 className="d1">
               Quem escreve depois das 17h
-              <br />
+              <br />{" "}
               <span className="hl">ainda quer marcar.</span>
             </h1>
             <div className="herorow2">
-              <p>Toda manhã, a recepção recebe quem ficou sem resposta no WhatsApp, com a mensagem pronta.</p>
-              <div className="ctas">
-                <a href="#como" className="btn2">Ver como funciona</a>
-                <a href="#precos" className="btn">Fazer o diagnóstico grátis</a>
+              <p>O Relit mostra quem tem mais chance de marcar entre quem parou no WhatsApp, com a mensagem pronta.</p>
+              <div className="ctaw">
+                <div className="ctas">
+                  <a href="#como" className="btn2">Ver como funciona</a>
+                  <a href="#precos" className="btn">Fazer o diagnóstico grátis</a>
+                </div>
+                <div className="brinde"><Icone nome="presente" tam={18} /><span><b>Primeiro mês grátis</b> · com acesso a relatórios semanais da sua operação</span></div>
               </div>
             </div>
           </section>
           <div className="stage">
-            <Image className="bg" src="/img/recepcao-noite.jpg" alt="" width={1920} height={1080} sizes="100vw" />
+            <Image className="bg" src="/img/onibus.jpg" alt="" width={2400} height={1350} sizes="100vw" />
             <div className="main">
-              <Image className="shot" src="/img/recepcao.webp" alt="Recepção no Relit: 8 pacientes para retomar hoje, com a mensagem pronta e o botão para abrir no WhatsApp Web" width={1440} height={900} sizes="(max-width: 1280px) 90vw, 1100px" priority />
+              <Image className="shot" src="/img/tela-recepcao.webp" alt="Recepção no Relit: 8 pacientes para retomar hoje, com a mensagem pronta e o botão para abrir no WhatsApp Web" width={1440} height={900} sizes="(max-width: 1280px) 90vw, 1100px" priority />
             </div>
           </div>
           <section className="case2 dark" id="caso">
@@ -69,7 +74,7 @@ export default function Site() {
                 </div>
               </div>
             </div>
-            <Image className="shot" src="/img/diagnostico.webp" alt="Diagnóstico grátis no Relit: 40 conversas de anúncio, 22 com a clínica fechada, 12 horas de espera fora do horário e 22 paradas na última mensagem da clínica" width={1440} height={1120} sizes="(max-width: 1280px) 90vw, 1150px" style={{ aspectRatio: "1440/1120" }} />
+            <Image className="shot" src="/img/tela-diagnostico.webp" alt="Diagnóstico grátis no Relit: 40 conversas de anúncio, 22 pacientes pararam perto de marcar, 8 com mais chance, e 12 horas de espera fora do horário" width={1440} height={1120} sizes="(max-width: 1280px) 90vw, 1150px" style={{ aspectRatio: "1440/1120" }} />
           </section>
           <section className="sec" id="como">
             <h2 className="h2">Três passos até <span className="hl">a lista da recepção</span></h2>
@@ -88,7 +93,7 @@ export default function Site() {
                   ))}
                 </div>
               </div>
-              <Image className="shot" src="/img/equipe.webp" alt="Equipe nas configurações do Relit: gestão, duas pessoas da recepção e a agência com acesso só aos números" width={1440} height={900} sizes="(max-width: 1280px) 65vw, 840px" />
+              <Image className="shot" src="/img/tela-equipe.webp" alt="Equipe nas configurações do Relit: gestão, duas pessoas da recepção e a agência com acesso só aos números" width={1440} height={900} sizes="(max-width: 1280px) 65vw, 840px" />
             </div>
           </section>
           <section className="sec" id="precos">
@@ -116,7 +121,7 @@ export default function Site() {
               <h2 className="h2">Quantos pacientes <span className="hl">esperaram até segunda?</span></h2>
               <Link href="/criar-conta" className="btn light">Fazer o diagnóstico grátis</Link>
             </div>
-            <div className="endp"><Image src="/img/recepcao-noite.jpg" alt="Celular aceso sobre o balcão da recepção vazia" width={1920} height={1080} sizes="(max-width: 1280px) 40vw, 450px" /></div>
+            <div className="endp"><Image src="/img/rede.jpg" alt="Paciente deitado na rede da varanda no fim do domingo, olhando o celular sem resposta" width={2000} height={1500} sizes="(max-width: 1280px) 40vw, 450px" /></div>
           </section>
         </main>
         <footer className="foot">

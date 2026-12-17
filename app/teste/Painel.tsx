@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
-import { abrirClinica, abrirHora, autorizar, comecarDoZero, criarDemonstracao, desautorizar, type Estado, fecharHora, forcarEstado, verComo } from "@/acoes/teste";
+import { abrirClinica, autorizar, comecarDoZero, criarDemonstracao, desautorizar, type Estado, forcarEstado, verComo, verComoAgencia } from "@/acoes/teste";
 import { Icone } from "@/components/Icone";
 import { Anel, Botao, Campo } from "@/components/Pecas";
 
@@ -20,6 +20,7 @@ export function Clinicas({ clinicas, papel }: { clinicas: { id: string; nome: st
         <Botao type="button" ocupado={ocupado && fazendo === "demo"} disabled={ocupado} onClick={() => rodar("demo", criarDemonstracao)}>Montar clínica de demonstração</Botao>
         <button type="button" className="btn2" style={{ background: "#F2F2EF" }} disabled={ocupado} onClick={() => rodar("zero", comecarDoZero)}>Começar do zero</button>
         {clinicas.length > 0 && <button type="button" className="btn2" style={{ background: "#F2F2EF" }} disabled={ocupado} onClick={() => rodar("papel", () => verComo(papel === "gestao" ? "recepcao" : "gestao"))}>{papel === "gestao" ? "Ver como recepção" : "Ver como gestão"}</button>}
+        {clinicas.length > 0 && <button type="button" className="btn2" style={{ background: "#F2F2EF" }} disabled={ocupado} onClick={() => rodar("agencia", verComoAgencia)}>Ver como agência</button>}
       </div>
       {ocupado && fazendo === "demo" && <span className="mut" style={{ fontSize: 14 }}>Criando dois meses de conversas e retomadas. Leva perto de um minuto.</span>}
       <div className="col">
@@ -39,7 +40,7 @@ const GRUPOS: [string, [Estado, string, string][]][] = [
   ["Plano", [["gratis", "Grátis", "/inicio"], ["diagnostico", "Diagnóstico pago", "/diagnostico"], ["acompanhamento", "Acompanhamento", "/inicio"], ["recusada", "Cobrança recusada", "/inicio"], ["pausada", "Pausado", "/recepcao"]]],
   ["WhatsApp", [["desconectado", "Desconectado", "/inicio"], ["conectado", "Conectado", "/config/whatsapp"], ["celular", "Celular sem abrir há 11 dias", "/config/whatsapp"], ["segundo", "Dois números", "/config/whatsapp"]]],
   ["Histórico", [["parado", "Parou no meio", "/inicio"], ["negado", "Não foi compartilhado", "/inicio"]]],
-  ["Recepção", [["lista", "Lista nova", "/recepcao"], ["vazia", "Lista zerada", "/recepcao"]]],
+  ["Recepção", [["lista", "Análise pedida agora", "/recepcao"], ["vazia", "Lista zerada", "/recepcao"]]],
 ];
 
 export function Estados() {
@@ -69,10 +70,10 @@ export function Estados() {
   );
 }
 
-export function Tirar({ que, valor, rotulo }: { que: "email" | "hora"; valor: string; rotulo: string }) {
+export function Tirar({ email, rotulo }: { email: string; rotulo: string }) {
   const [ocupado, comecar] = useTransition();
   return (
-    <button type="button" className="rmv" aria-label={rotulo} disabled={ocupado} onClick={() => comecar(() => (que === "email" ? desautorizar(valor) : fecharHora(valor)))}>
+    <button type="button" className="rmv" aria-label={rotulo} disabled={ocupado} onClick={() => comecar(() => desautorizar(email))}>
       <Icone nome="lixeira" tam={18} />
     </button>
   );
@@ -85,16 +86,6 @@ export function Autorizar() {
       <Campo rotulo="E-mail" name="email" type="email" erro={r?.erro} estilo={{ flex: 1 }} />
       <label className="row" style={{ gap: 8, fontSize: 14, height: 52 }}><input type="checkbox" name="admin" />Vê este painel</label>
       <Botao ocupado={ocupado}>Autorizar</Botao>
-    </form>
-  );
-}
-
-export function NovaHora() {
-  const [r, agir, ocupado] = useActionState(abrirHora, null);
-  return (
-    <form action={agir} className="row" style={{ gap: 16, paddingTop: 12, alignItems: "flex-end" }} noValidate>
-      <Campo rotulo="Novo horário (Brasília)" name="quando" type="datetime-local" erro={r?.erro} estilo={{ flex: 1 }} />
-      <Botao ocupado={ocupado}>Abrir horário</Botao>
     </form>
   );
 }

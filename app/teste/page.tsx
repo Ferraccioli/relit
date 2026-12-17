@@ -7,8 +7,8 @@ import { sql } from "@/lib/banco.ts";
 import { asaasLigado } from "@/lib/cobranca.ts";
 import { iaLigada } from "@/lib/ia.ts";
 import { usuarioAtual } from "@/lib/sessao.ts";
-import { ha, horaMarcada } from "@/lib/tempo.ts";
-import { Autorizar, Clinicas, Estados, NovaHora, Tirar } from "./Painel";
+import { ha } from "@/lib/tempo.ts";
+import { Autorizar, Clinicas, Estados, Tirar } from "./Painel";
 
 export const metadata: Metadata = { title: "Painel de teste" };
 export const maxDuration = 300;
@@ -19,11 +19,10 @@ export default async function Teste() {
   const u = await usuarioAtual();
   if (!u?.admin) notFound();
   const agora = new Date();
-  const [autorizados, emails, clinicas, horas] = await Promise.all([
+  const [autorizados, emails, clinicas] = await Promise.all([
     sql<{ email: string; admin: boolean; tem: boolean }[]>`select a.email, a.admin, u.id is not null as tem from autorizados a left join usuarios u on u.email = a.email order by a.criado_em`,
     sql<{ id: string; para: string; assunto: string; corpo: string; link: string | null; enviado: boolean; criado_em: Date }[]>`select * from emails order by id desc limit 20`,
     sql<{ id: string; nome: string; plano: keyof typeof PLANO; papel: string; passo: number }[]>`select c.id, c.nome, c.plano, c.passo, m.papel from membros m join clinicas c on c.id = m.clinica_id where m.usuario_id = ${u.id} order by m.criado_em desc`,
-    sql<{ inicio: Date; clinica: string | null }[]>`select h.inicio, c.nome as clinica from horas_especialista h left join clinicas c on c.id = h.clinica_id where h.inicio > now() order by h.inicio`,
   ]);
   const ligadas: [string, boolean, string][] = [
     ["Leitura com IA", iaLigada(), "Sem a chave, só as conversas fictícias são lidas."],
@@ -65,23 +64,10 @@ export default async function Teste() {
               <span style={{ flex: 1, fontSize: 15 }}>{a.email}</span>
               {a.admin && <span className="chip neu">Vê este painel</span>}
               <span className={a.tem ? "chip ok" : "chip warn"}>{a.tem ? "Conta criada" : "Ainda sem conta"}</span>
-              {a.email !== u.email ? <Tirar que="email" valor={a.email} rotulo={`Tirar ${a.email}`} /> : <span style={{ width: 40 }} />}
+              {a.email !== u.email ? <Tirar email={a.email} rotulo={`Tirar ${a.email}`} /> : <span style={{ width: 40 }} />}
             </div>
           ))}
           <Autorizar />
-        </div>
-        <div className="panel col" style={{ gap: 8 }}>
-          <span className="h3" style={{ paddingBottom: 8 }}>Horários do especialista</span>
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: "0 32px" }}>
-            {horas.map((h) => (
-              <div key={h.inicio.toISOString()} className="row" style={{ gap: 8, padding: "6px 0", borderTop: "1px solid #ECECE8" }}>
-                <span style={{ flex: 1, fontSize: 14 }}>{horaMarcada(h.inicio)}</span>
-                {h.clinica && <span className="chip warn">{h.clinica}</span>}
-                <Tirar que="hora" valor={h.inicio.toISOString()} rotulo={`Tirar ${horaMarcada(h.inicio)}`} />
-              </div>
-            ))}
-          </div>
-          <NovaHora />
         </div>
         <div className="panel col" style={{ gap: 8 }}>
           <span className="h3" style={{ paddingBottom: 8 }}>E-mails</span>

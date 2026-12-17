@@ -2,9 +2,10 @@
 import { useState } from "react";
 import type { Retomar } from "@/lib/painel.ts";
 import { Icone } from "./Icone";
+import { Selo } from "./Partes";
 import { Copiar } from "./Pecas";
 
-const POR_PAGINA = 8;
+const POR_PAGINA = 6;
 
 /** Tabela paginada de quem retomar, com a mensagem para copiar ou abrir no WhatsApp Web. */
 export function TabelaRetomar({ pessoas }: { pessoas: Retomar[] }) {
@@ -15,6 +16,7 @@ export function TabelaRetomar({ pessoas }: { pessoas: Retomar[] }) {
     <>
       <div className="pt hd">
         <span>Paciente</span>
+        <span>Chance</span>
         <span>Pedido</span>
         <span>Onde parou</span>
         <span>Mensagem pronta</span>
@@ -26,6 +28,7 @@ export function TabelaRetomar({ pessoas }: { pessoas: Retomar[] }) {
             <span style={{ fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }}>{p.nome}</span>
             {p.final && !p.nome.startsWith("Final ") && <span className="mut" style={{ fontSize: 13 }}>final {p.final}</span>}
           </div>
+          <span><Selo chance={p.chance} /></span>
           <span>{p.pedido}</span>
           <span className="mut">{p.parou}</span>
           <span className="msg" title={p.mensagem}>{p.mensagem}</span>

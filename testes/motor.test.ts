@@ -1,15 +1,15 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faixa } from "../lib/dinheiro.ts";
-import { conversasDoDia } from "../lib/gerador.ts";
-import { type Analise, type Episodio, type Expediente, type Mensagem, diasUteisDepois, estaAberta, HORARIO_PADRAO, minutosUteis, primeirasRespostas, primeiraResposta, proximaLista, separarEpisodios, situacao, taxaDoServico, ultimaLista, valorParado } from "../lib/motor.ts";
+import { continuar, conversasDoDia } from "../lib/gerador.ts";
+import { type Analise, type Episodio, type Expediente, type Mensagem, diasUteisDepois, estaAberta, faixaDaTaxa, HORARIO_PADRAO, minutosUteis, porChance, primeirasRespostas, primeiraResposta, separarEpisodios, situacao, desfecho, valorDoPaciente, valorParado } from "../lib/motor.ts";
 import { dataLonga, ha, instante, inicioDoDia } from "../lib/tempo.ts";
 
 // Dezembro de 2026: dia 1 é terça, 5 é sábado, 6 é domingo, 7 é segunda.
 const t = (dia: number, h: number, min = 0) => instante(2026, 11, dia, h * 60 + min);
 const e: Expediente = { horario: HORARIO_PADRAO, especiais: { "2026-12-24": "ate12", "2026-12-25": "fechado" } };
-const analise: Analise = { comercial: true, indefinida: false, pedido: "", agendou: false, agendadoPara: null, causa: null, trecho: null, confianca: "alta", ondeParou: "", motivo: "", mensagem: "", pergunta: null, textoErrado: false };
-const ep = (x: Partial<Episodio>): Episodio => ({ id: "e", conversa_id: "c", inicio: t(1, 9), primeira_resposta_em: t(1, 9, 10), ultima_em: t(1, 9, 10), ultima_de: "clinica", mensagens: 2, servico_id: "s", comercial: true, agendou: false, analise, ...x });
+const analise: Analise = { comercial: true, indefinida: false, pedido: "", agendou: false, agendadoPara: null, naoVaiMarcar: false, chance: "media", causa: null, trecho: null, confianca: "alta", ondeParou: "", motivo: "", mensagem: "", pergunta: null, textoErrado: false };
+const ep = (x: Partial<Episodio>): Episodio => ({ id: "e", conversa_id: "c", numero_id: "n", anuncio: false, inicio: t(1, 9), primeira_resposta_em: t(1, 9, 10), ultima_em: t(1, 9, 10), ultima_de: "clinica", mensagens: 2, servico_id: "s", comercial: true, agendou: false, analise, ...x });
 
 test("expediente respeita dia da semana, data especial e fronteiras", () => {
   assert.equal(estaAberta(t(1, 8), e), true);
@@ -27,10 +27,10 @@ test("minutos úteis atravessam noite e fim de semana", () => {
   assert.equal(minutosUteis(t(6, 9), t(6, 18), e), 0);
 });
 
-test("sete dias de silêncio abrem outro episódio, e o aberto pela clínica não conta", () => {
+test("sete dias de silêncio do contato abrem outro episódio, e a retomada da clínica continua o anterior", () => {
   const m = (dia: number, de: Mensagem["de"]): Mensagem => ({ de, em: t(dia, 10), texto: "x" });
   const b = separarEpisodios([m(1, "contato"), m(2, "clinica"), m(9, "clinica"), m(10, "contato"), m(17, "contato")]);
-  assert.deepEqual(b.map((x) => x.length), [2, 1]);
+  assert.deepEqual(b.map((x) => x.length), [4, 1]);
   assert.equal(b[1][0].em.getTime(), t(17, 10).getTime());
 });
 
@@ -62,27 +62,42 @@ test("primeira resposta separa clínica aberta e fechada", () => {
   assert.deepEqual(r, { dentro: 20, fora: 720 });
 });
 
-test("taxa usa a estimativa até 20 conversas bem atendidas e a medida depois", () => {
-  const cirurgia = { id: "s", nome: "Cirurgia de pterígio", preco: 2500 };
-  const consulta = { id: "s", nome: "Consulta completa", preco: 170 };
-  const bem = (n: number, marcaram: number) => Array.from({ length: n }, (_, i) => ep({ agendou: i < marcaram }));
-  assert.deepEqual(taxaDoServico(cirurgia, bem(19, 10), t(8, 9), e, 15), { de: 3, ate: 4, medida: false });
-  assert.deepEqual(taxaDoServico(consulta, [], t(8, 9), e, 15), { de: 4, ate: 6, medida: false });
-  assert.deepEqual(taxaDoServico(cirurgia, bem(20, 11), t(8, 9), e, 15), { de: 5, ate: 6, medida: true });
+const pterigio = { id: "s", nome: "Cirurgia de pterígio", preco: 2500, taxa: 3 };
+const consulta = { id: "k", nome: "Consulta completa", preco: 170, taxa: 5 };
+
+test("taxa vira faixa em volta do número que a clínica pôs", () => {
+  assert.deepEqual([1, 3, 5, 7, 10].map(faixaDaTaxa), [{ de: 1, ate: 2 }, { de: 3, ate: 4 }, { de: 4, ate: 6 }, { de: 6, ate: 9 }, { de: 8, ate: 10 }]);
 });
 
-test("valor soma ticket vezes a taxa de cada serviço", () => {
-  const servicos = [{ id: "s", nome: "Cirurgia de pterígio", preco: 2500 }, { id: "k", nome: "Consulta", preco: 170 }];
-  const v = valorParado([ep({}), ep({}), ep({ servico_id: "k" }), ep({ agendou: true })], servicos, t(8, 9), e, 15);
+test("valor soma preço vezes a taxa de cada serviço, sem contar quem recusou", () => {
+  const recusou = ep({ analise: { ...analise, naoVaiMarcar: true } });
+  const v = valorParado([ep({}), ep({}), ep({ servico_id: "k" }), ep({ agendou: true }), recusou], [pterigio, consulta], t(8, 9), e, 15);
   assert.deepEqual(v.linhas.map((l) => [l.servico.id, l.parados]), [["s", 2], ["k", 1]]);
   assert.deepEqual(v.total, [1568, 2102]);
 });
 
-test("listas saem às 8h e às 14h dos dias em que a clínica abre", () => {
-  assert.equal(proximaLista(t(5, 14), e)?.getTime(), t(7, 8).getTime());
-  assert.equal(proximaLista(t(7, 8), e)?.getTime(), t(7, 14).getTime());
-  assert.equal(ultimaLista(t(7, 7, 59), e)?.getTime(), t(5, 14).getTime());
-  assert.equal(ultimaLista(t(7, 14), e)?.getTime(), t(7, 14).getTime());
+test("paciente de cirurgia rende a cirurgia e a consulta", () => {
+  assert.equal(valorDoPaciente("s", [pterigio, consulta]), 2670);
+  assert.equal(valorDoPaciente("k", [pterigio, consulta]), 170);
+  assert.equal(valorDoPaciente(null, [pterigio, consulta]), 0);
+});
+
+test("lista ordena por chance, depois valor, depois quem falou por último", () => {
+  const item = (id: string, chance: "alta" | "media" | "baixa", valor: number, dia: number) => ({ id, chance, valor, ultima_em: t(dia, 9) });
+  const ordem = [item("a", "baixa", 9000, 8), item("b", "alta", 170, 7), item("c", "media", 170, 7), item("d", "media", 170, 8), item("e", "alta", 2670, 1)].sort(porChance);
+  assert.equal(ordem.map((x) => x.id).join(""), "ebdca");
+});
+
+test("desfecho da retomada é lido no que veio depois dela", () => {
+  const depois = { ultima_em: t(7, 10) };
+  const ver = (x: Partial<Episodio>, respondeu: boolean, agora: Date) => desfecho(ep(x), respondeu, t(7, 9), agora, e);
+  assert.deepEqual(ver({ agendou: true }, true, t(7, 11)), { como: "agendou", razao: null });
+  assert.equal(ver(depois, false, t(8, 9)), null);
+  assert.deepEqual(ver(depois, false, t(9, 9)), { como: "nao", razao: "Parou de responder" });
+  assert.deepEqual(ver({ ...depois, analise: { ...analise, naoVaiMarcar: true, causa: "concorrente" } }, true, t(7, 11)), { como: "nao", razao: "Marcou em outro lugar" });
+  assert.deepEqual(ver({ ...depois, analise: { ...analise, causa: "preco" } }, true, t(9, 9)), { como: "nao", razao: "Achou caro" });
+  // Quem espera resposta da clínica ainda conversa, por mais que demore.
+  assert.equal(ver({ ...depois, ultima_de: "contato" }, true, t(15, 9)), null);
 });
 
 test("datas e valores na escrita da tela", () => {
@@ -100,4 +115,18 @@ test("gerador: um mês traz volume e variedade para o diagnóstico", () => {
   assert.ok(mes.length >= 130 && mes.length <= 220, String(mes.length));
   assert.ok(mes.every((x) => x.mensagens[0].de === "contato" && x.mensagens.every((m, i) => i === 0 || m.em >= x.mensagens[i - 1].em)));
   assert.ok(!mes.some((x) => x.mensagens.some((m) => /\{(?!oi\})|[—–]/.test(m.texto + m.leitura.mensagem + m.leitura.motivo))));
+});
+
+test("gerador: quem é retomado responde de um jeito só, e o roteiro antigo para ali", () => {
+  const c = { clinica: "Clínica Lumi", endereco: "Av. Um, 100", precos: { pterigio: "R$ 2.500", catarata: "R$ 4.000", consulta: "R$ 170" }, expediente: e };
+  const conversas = Array.from({ length: 30 }, (_, i) => conversasDoDia("x", inicioDoDia(t(1, 12), -i), c)).flat();
+  const feito = t(7, 9);
+  const depois = conversas.map((x, i) => continuar(x, { id: `item-${i}`, feito_em: feito, mensagem: "{oi}! Ainda quer marcar?" }, c));
+  assert.deepEqual(depois[0], continuar(conversas[0], { id: "item-0", feito_em: feito, mensagem: "{oi}! Ainda quer marcar?" }, c));
+  assert.ok(depois.every((x) => x.mensagens.every((m, i) => i === 0 || m.em >= x.mensagens[i - 1].em)));
+  assert.ok(depois.every((x) => x.mensagens.some((m) => m.texto === "Bom dia! Ainda quer marcar?")));
+  const fim = depois.map((x) => x.mensagens[x.mensagens.length - 1]);
+  const marcaram = fim.filter((m) => m.leitura.agendou && m.em > feito).length / fim.length;
+  assert.ok(marcaram > 0.2 && marcaram < 0.5, String(marcaram));
+  assert.ok(fim.some((m) => m.leitura.naoVaiMarcar));
 });

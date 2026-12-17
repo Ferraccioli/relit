@@ -8,6 +8,7 @@ import { enviar, origem } from "@/lib/correio.ts";
 import { montarDemonstracao } from "@/lib/demo.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { usuarioAtual } from "@/lib/sessao.ts";
+import { notificar } from "@/lib/sincronia.ts";
 import { HORARIO_PADRAO } from "@/lib/motor.ts";
 import { PRECO } from "@/lib/tipos.ts";
 import type { Retorno } from "./conta.ts";
@@ -46,7 +47,7 @@ export async function desautorizar(email: string) {
 }
 
 export async function criarDemonstracao() {
-  await montarDemonstracao((await admin()).id);
+  await montarDemonstracao(await admin());
   revalidatePath("/", "layout");
   redirect("/inicio");
 }
@@ -74,6 +75,14 @@ export async function verComo(papel: "gestao" | "recepcao") {
   redirect(papel === "recepcao" ? "/recepcao" : "/inicio");
 }
 
+/** Dá ao administrador o acesso de agência das clínicas de teste dele e abre a tela. */
+export async function verComoAgencia() {
+  const u = await admin();
+  const [a] = await sql<{ id: string }[]>`insert into agencias (nome, email) values ('Agência Up', ${u.email}) on conflict (email) do update set nome = agencias.nome returning id`;
+  await sql`update clinicas set agencia_id = ${a.id}, agencia_ativa = true where agencia_id is null and id in (select clinica_id from membros where usuario_id = ${u.id})`;
+  redirect("/agencia");
+}
+
 const pagar = async (id: string, produto: keyof typeof PRECO) => {
   const [p] = await sql<{ id: string }[]>`insert into pagamentos (clinica_id, produto, valor, metodo) values (${id}, ${produto}, ${PRECO[produto]}, 'pix') returning id`;
   await confirmar(p.id);
@@ -84,7 +93,7 @@ const ESTADOS = {
     await sql`delete from pagamentos where clinica_id = ${id}`;
     await sql`delete from diagnosticos where clinica_id = ${id} and tipo = 'completo'`;
     await sql`delete from itens where clinica_id = ${id}`;
-    await sql`update clinicas set plano = 'gratis', assinatura = null, assinada_em = null, vale_ate = null, recusada_em = null, cancelamento = null, cartao = null, listas_ate = null where id = ${id}`;
+    await sql`update clinicas set plano = 'gratis', assinatura = null, assinada_em = null, vale_ate = null, recusada_em = null, cancelamento = null, cartao = null, analisada_em = null, analise_pedida_em = null where id = ${id}`;
   },
   async diagnostico(id: string) {
     await ESTADOS.gratis(id);
@@ -104,7 +113,8 @@ const ESTADOS = {
   },
   async desconectado(id: string, email: string) {
     await sql`update numeros set conectado = false, desconectado_em = now() - interval '3 hours' where clinica_id = ${id} and origem = 'simulado'`;
-    await enviar({ para: email, assunto: "O WhatsApp da clínica desconectou", corpo: "As conversas novas pararam de entrar.\nConecte de novo para a recepção voltar a receber a lista.", link: `${await origem()}/config/whatsapp`, botao: "Conectar de novo" });
+    await enviar({ para: email, assunto: "O WhatsApp da clínica desconectou", corpo: "As conversas novas pararam de entrar.\nConecte de novo para a próxima análise ler tudo.", link: `${await origem()}/config/whatsapp`, botao: "Conectar de novo" });
+    await notificar(id, null, "O WhatsApp da clínica desconectou", "/config/whatsapp");
   },
   conectado: (id: string) => sql`update numeros set conectado = true, aberto_em = now() where clinica_id = ${id}`,
   celular: (id: string) => sql`update numeros set aberto_em = now() - interval '11 days' where clinica_id = ${id} and origem = 'simulado'`,
@@ -125,7 +135,7 @@ const ESTADOS = {
   },
   async lista(id: string) {
     await sql`delete from itens where clinica_id = ${id} and (estado = 'aberto' or feito_em > now() - interval '1 day')`;
-    await sql`update clinicas set listas_ate = null where id = ${id}`;
+    await sql`update clinicas set analise_pedida_em = now() where id = ${id}`;
   },
   async vazia(id: string) {
     await sql`update itens set estado = 'mandado', feito_em = now() where clinica_id = ${id} and estado = 'aberto'`;
@@ -140,21 +150,4 @@ export async function forcarEstado(estado: Estado) {
   await ESTADOS[estado](id, usuario.email);
   await trabalhar(id, 0);
   revalidatePath("/", "layout");
-}
-
-export async function abrirHora(_: Retorno, f: FormData): Promise<Retorno> {
-  await admin();
-  const texto = String(f.get("quando") ?? "");
-  // O campo de data do navegador não traz fuso; a grade é no horário de Brasília.
-  const quando = new Date(`${texto}:00-03:00`);
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(texto) || !(quando.getTime() > Date.now())) return { erro: "Escolha um horário que ainda vai chegar." };
-  await sql`insert into horas_especialista (inicio) values (${quando}) on conflict do nothing`;
-  revalidatePath("/teste");
-  return { ok: String(Date.now()) };
-}
-
-export async function fecharHora(inicio: string) {
-  await admin();
-  await sql`delete from horas_especialista where inicio = ${new Date(inicio)}`;
-  revalidatePath("/teste");
 }

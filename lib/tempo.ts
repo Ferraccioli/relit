@@ -106,11 +106,8 @@ export function desdeQuando(d: Date, agora: Date) {
   return `${dia}às ${hora(d)}`;
 }
 
-/** "às 14h", "amanhã às 8h" ou "seg, 21/12, às 8h" */
-export function quandoSai(t: Date, agora: Date) {
-  const dia = chaveDia(t) === chaveDia(agora) ? "" : chaveDia(t) === chaveDia(inicioDoDia(agora, 1)) ? "amanhã " : `${diaCurto(t)}, `;
-  return `${dia}às ${hora(t)}`;
+/** "hoje, 8h02", "ontem, 17h40" ou "há 6 dias" */
+export function ultimaVez(d: Date, agora: Date) {
+  if (chaveDia(d) === chaveDia(agora)) return `hoje, ${hora(d)}`;
+  return chaveDia(d) === chaveDia(inicioDoDia(agora, -1)) ? `ontem, ${hora(d)}` : ha(d, agora);
 }
-
-/** "quinta, 17 de dezembro, às 10h30" */
-export const horaMarcada = (d: Date) => `${dataLonga(d).toLowerCase()}, às ${hora(d)}`;

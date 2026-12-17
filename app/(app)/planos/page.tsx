@@ -6,19 +6,21 @@ import { Icone } from "@/components/Icone";
 import { Barra } from "@/components/Partes";
 import { Tela } from "@/components/Tela";
 import { sql } from "@/lib/banco.ts";
-import { temTresMeses } from "@/lib/cobranca.ts";
+import { temMesGratis } from "@/lib/cobranca.ts";
+import { preco } from "@/lib/dinheiro.ts";
 import { lerDiagnostico, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
-import { dataCurta, nomeDoMes } from "@/lib/tempo.ts";
-import { LIMITE } from "@/lib/tipos.ts";
+import { dataCurta, diaDoMes, nomeDoMes } from "@/lib/tempo.ts";
+import { LIMITE, PRECO } from "@/lib/tipos.ts";
 import { ComecarAcompanhamento } from "../diagnostico/Fim";
+import { CancelarAssinatura } from "../plano/Janelas";
 
 export const metadata: Metadata = { title: "Planos" };
 export const maxDuration = 300;
 
 const mil = (n: number) => n.toLocaleString("pt-BR");
-const ACOMPANHAMENTO = ["Lista da recepção às 8h e às 14h", "Resumo toda segunda", "Relatório do mês para você e a agência", "1 número e até 1.500 conversas por mês"];
+const ACOMPANHAMENTO = ["Análise sempre que a recepção pedir", "Resumo toda segunda", "Relatório do mês para você e a agência", "1 número, 1.500 conversas por mês, últimos 30 dias"];
 
 export default async function Planos() {
   const { clinica: c, usuario, agora } = await prepararGestao();
@@ -45,8 +47,9 @@ export default async function Planos() {
           <div style={{ flex: 1 }}><Barra forte nome="Números conectados" valor={`${ligados} de ${numeros.length}`} parte={ligados / Math.max(1, numeros.length)} /></div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-          <Cartao escuro nome="Acompanhamento" chip="Seu plano" valor="R$ 500" por="por mês" antes="Incluído no seu plano:" itens={ACOMPANHAMENTO}>
+          <Cartao escuro nome="Acompanhamento" chip="Seu plano" valor={preco(PRECO.acompanhamento)} por="por mês" antes="Incluído no seu plano:" itens={ACOMPANHAMENTO}>
             <Link href="/plano" className="btn" style={{ width: "100%", background: "#FFFFFF", color: "#15171B" }}>Gerenciar assinatura</Link>
+            {c.assinatura !== "cancelada" && <CancelarAssinatura ate={c.vale_ate ? diaDoMes(c.vale_ate) : ""} />}
           </Cartao>
           <Cartao nome="Sob medida" valor="Sob consulta" por="" antes="Tudo do acompanhamento, mais:" itens={["Mais de 1 número de WhatsApp", "Mais de 1.500 conversas por mês"]}>
             <div className="col" style={{ gap: 10 }}>
@@ -60,7 +63,7 @@ export default async function Planos() {
     );
   }
 
-  const [d, tresMeses] = await Promise.all([lerDiagnostico(c.id, c.plano === "diagnostico" ? "completo" : "gratis"), temTresMeses(c.id)]);
+  const [d, mesGratis] = await Promise.all([lerDiagnostico(c.id, c.plano === "diagnostico" ? "completo" : "gratis"), temMesGratis(c.id)]);
   const r = d?.retrato ? resumir(d.retrato, c, await lerServicos(c.id), d.ate) : null;
   const parados = r?.parados.length ?? 0;
   const comprou = c.plano === "diagnostico";
@@ -70,7 +73,7 @@ export default async function Planos() {
         <div className="row" style={{ gap: 18, padding: "20px 28px", borderRadius: 24, background: "#FBF3E7" }}>
           <span style={{ fontSize: 36, fontWeight: 300, letterSpacing: -1.2, color: "#A0560E" }}>{mil(parados)}</span>
           <div className="col" style={{ gap: 2, flex: 1 }}>
-            <span style={{ fontSize: 16 }}>{parados === 1 ? "paciente parou sem marcar" : "pacientes pararam sem marcar"}</span>
+            <span style={{ fontSize: 16 }}>{parados === 1 ? "paciente parou" : "pacientes pararam"} perto de marcar{r.maisChance > 0 && `, ${mil(r.maisChance)} com mais chance`}</span>
             <span className="mut" style={{ fontSize: 14 }}>No seu diagnóstico {comprou ? "completo" : "grátis"} de {dataCurta(d!.ate)}, em {mil(r.conversas)} conversas</span>
           </div>
           <Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14, background: "#FFFFFF" }}>Abrir {comprou ? "diagnóstico" : "relatório"}</Link>
@@ -80,15 +83,15 @@ export default async function Planos() {
         <Cartao
           nome="Diagnóstico completo"
           chip={comprou ? "Seu plano" : undefined}
-          valor="R$ 1.497"
+          valor={preco(PRECO.diagnostico)}
           por="uma vez"
           antes="Tudo do grátis, mais:"
-          itens={["Últimos 30 dias, até 1.000 conversas", !comprou && parados > 1 ? `Os ${mil(parados)} pacientes parados, com a mensagem para cada um` : "Os pacientes parados, com a mensagem para cada um", "Conversa de 45 minutos com especialista", "O valor vira 3 meses de acompanhamento, se assinar depois"]}
+          itens={["Últimos 30 dias, até 1.000 conversas", !comprou && parados > 1 ? `Os ${mil(parados)} com chance de marcar e a mensagem de cada um` : "Quem tem chance de marcar e a mensagem de cada um", "Motivos de perda e objeções lidos nas conversas", "Primeiro mês de acompanhamento grátis"]}
         >
           {comprou ? <Link href="/diagnostico" className="btn2" style={{ width: "100%" }}>Abrir diagnóstico</Link> : <Link href="/pagamento?produto=diagnostico" className="btn2" style={{ width: "100%" }}>Comprar diagnóstico</Link>}
         </Cartao>
-        <Cartao escuro nome="Acompanhamento" chip="Recomendado" valor="R$ 500" por="por mês" antes="Tudo do diagnóstico completo, mais:" itens={ACOMPANHAMENTO}>
-          {tresMeses ? <ComecarAcompanhamento tresMeses cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} claro largo /> : <Link href="/pagamento?produto=acompanhamento" className="btn" style={{ width: "100%", background: "#FFFFFF", color: "#15171B" }}>Assinar</Link>}
+        <Cartao escuro nome="Acompanhamento" chip="Recomendado" valor={preco(PRECO.acompanhamento)} por="por mês" antes="Tudo do diagnóstico completo, mais:" itens={ACOMPANHAMENTO}>
+          {mesGratis ? <ComecarAcompanhamento mesGratis cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} claro largo /> : <Link href="/pagamento?produto=acompanhamento" className="btn" style={{ width: "100%", background: "#FFFFFF", color: "#15171B" }}>Assinar</Link>}
         </Cartao>
       </div>
       {!comprou && (

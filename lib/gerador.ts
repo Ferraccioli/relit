@@ -1,4 +1,4 @@
-import { DIA, MIN, dataCurta, inicioDoDia, partes } from "./tempo.ts";
+import { DIA, MIN, dataCurta, inicioDoDia, partes, saudacao } from "./tempo.ts";
 import { estaAberta, expedienteDoDia, type Analise, type Expediente, type Mensagem } from "./motor.ts";
 
 // Conversas fictícias de uma clínica de oftalmologia. A mesma semente e o mesmo dia dão sempre as mesmas conversas,
@@ -11,7 +11,7 @@ type Fala = [de: "p" | "c", texto: string, nota?: Nota];
 type Roteiro = { peso: number; assunto: Assunto; pedido: string; falas: Fala[] };
 
 export type Leitura = Analise & { assunto: Assunto };
-export type ConversaFicticia = { chave: string; nome: string; mensagens: (Mensagem & { leitura: Leitura })[] };
+export type ConversaFicticia = { chave: string; nome: string; anuncio: boolean; mensagens: (Mensagem & { leitura: Leitura })[] };
 
 const OI = "{oi}! Aqui é da {clinica}.";
 const PTERIGIO = "O pterígio é aquela pelezinha que cresce no olho. Vamos marcar sua avaliação?";
@@ -23,7 +23,7 @@ const ROTEIROS: Roteiro[] = [
       ["p", "Boa tarde, vocês operam pterígio?", { ondeParou: "Perguntou se opera pterígio", motivo: "Perguntou se a clínica opera pterígio.", mensagem: `${OI} Operamos, sim. O primeiro passo é a avaliação com o médico. Prefere manhã ou tarde?`, causa: "demora" }],
       ["c", "Operamos, sim! A cirurgia é {pterigio}, em até 12x. Quer marcar a avaliação?", { ondeParou: "Recebeu o preço e parou", motivo: "Perguntou de pterígio e parou depois do preço.", mensagem: `${OI} Conseguiu ver o valor da cirurgia de pterígio? Dá para dividir em até 12x. Quer marcar a avaliação?`, causa: "preco", pergunta: "preco" }],
       ["p", "Quero sim. Tem essa semana?"],
-      ["c", "Tenho {d1} às 14h20. Pode ser?", { ondeParou: "Faltou confirmar o horário", motivo: "Pediu horário e não confirmou o que a clínica ofereceu.", mensagem: `${OI} Ficou faltando confirmar sua avaliação de pterígio. Ainda quer marcar? Me diz o melhor dia.`, causa: "agenda" }],
+      ["c", "Tenho {d1} às 14h20. Pode ser?", { chance: "alta", ondeParou: "Faltou confirmar o horário", motivo: "Pediu horário e não confirmou o que a clínica ofereceu.", mensagem: `${OI} Ficou faltando confirmar sua avaliação de pterígio. Ainda quer marcar? Me diz o melhor dia.`, causa: "agenda" }],
       ["p", "Pode marcar"],
       ["c", "Marcado! {d1}, às 14h20. Chegue 10 minutos antes.", { ondeParou: "Agendou", motivo: "Avaliação de pterígio marcada.", mensagem: "", agendou: true, agendadoPara: "{d1}, 14h20", causa: null }],
     ],
@@ -37,15 +37,15 @@ const ROTEIROS: Roteiro[] = [
   },
   {
     peso: 6, assunto: "pterígio", pedido: "Pterígio",
-    falas: [["p", "Quero fazer a avaliação do pterígio", { ondeParou: "Pediu a avaliação e não teve resposta", motivo: "Pediu avaliação de pterígio e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua avaliação de pterígio? Fica melhor de manhã ou à tarde?`, causa: "demora" }]],
+    falas: [["p", "Quero fazer a avaliação do pterígio", { chance: "alta", ondeParou: "Pediu a avaliação e não teve resposta", motivo: "Pediu avaliação de pterígio e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua avaliação de pterígio? Fica melhor de manhã ou à tarde?`, causa: "demora" }]],
   },
   {
     peso: 6, assunto: "pterígio", pedido: "Pterígio",
     falas: [
-      ["p", "Bom dia, quero marcar avaliação do pterígio", { ondeParou: "Pediu a avaliação e não teve resposta", motivo: "Pediu avaliação de pterígio e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua avaliação de pterígio? Fica melhor de manhã ou à tarde?`, causa: "demora" }],
-      ["c", "Bom dia! Tenho {d1} às 15h20 ou {d2} às 9h. Qual prefere?", { ondeParou: "Não escolheu o horário", motivo: "Pediu avaliação de pterígio e não escolheu o horário.", mensagem: `${OI} Ainda quer marcar a avaliação de pterígio? Me diz o melhor dia que eu procuro um horário.`, causa: "agenda" }],
+      ["p", "Bom dia, quero marcar avaliação do pterígio", { chance: "alta", ondeParou: "Pediu a avaliação e não teve resposta", motivo: "Pediu avaliação de pterígio e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua avaliação de pterígio? Fica melhor de manhã ou à tarde?`, causa: "demora" }],
+      ["c", "Bom dia! Tenho {d1} às 15h20 ou {d2} às 9h. Qual prefere?", { chance: "alta", ondeParou: "Não escolheu o horário", motivo: "Pediu avaliação de pterígio e não escolheu o horário.", mensagem: `${OI} Ainda quer marcar a avaliação de pterígio? Me diz o melhor dia que eu procuro um horário.`, causa: "agenda" }],
       ["p", "{d1} às 15h20"],
-      ["c", "Ótimo. Para confirmar, me manda nome completo e data de nascimento?", { ondeParou: "Escolheu o horário e parou nos dados", motivo: "Escolheu {d1} e parou no pedido de dados.", mensagem: `${OI} Para confirmar sua avaliação de pterígio, só falta nome completo e data de nascimento. Me manda por aqui?`, causa: "sem-retorno" }],
+      ["c", "Ótimo. Para confirmar, me manda nome completo e data de nascimento?", { chance: "alta", ondeParou: "Escolheu o horário e parou nos dados", motivo: "Escolheu {d1} e parou no pedido de dados.", mensagem: `${OI} Para confirmar sua avaliação de pterígio, só falta nome completo e data de nascimento. Me manda por aqui?`, causa: "sem-retorno" }],
     ],
   },
   {
@@ -53,7 +53,7 @@ const ROTEIROS: Roteiro[] = [
     falas: [
       ["p", "Boa tarde, qual o valor da cirurgia de pterígio?", { ondeParou: "Perguntou o preço e não teve resposta", motivo: "Perguntou o preço da cirurgia de pterígio e não teve resposta.", mensagem: `${OI} Desculpe a demora. A cirurgia de pterígio é {pterigio}, em até 12x. Quer marcar a avaliação?`, causa: "demora", pergunta: "preco" }],
       ["c", "Boa tarde! Fica {pterigio}, em até 12x.", { ondeParou: "Recebeu o preço e parou", motivo: "Perguntou o preço da cirurgia de pterígio e parou depois do valor.", mensagem: `${OI} Vi que você perguntou da cirurgia de pterígio. Dá para dividir em até 12x. Ficou alguma dúvida sobre o valor?`, causa: "preco", pergunta: "preco" }],
-      ["p", "Esse valor dá certo. Onde fica?", { ondeParou: "Aceitou o preço e perguntou onde fica", motivo: "Aceitou o valor, perguntou onde fica e ficou sem resposta.", mensagem: `${OI} Ficamos em {endereco}. Quer marcar a avaliação? Manhã ou tarde?`, causa: "demora", pergunta: "onde" }],
+      ["p", "Esse valor dá certo. Onde fica?", { chance: "alta", ondeParou: "Aceitou o preço e perguntou onde fica", motivo: "Aceitou o valor, perguntou onde fica e ficou sem resposta.", mensagem: `${OI} Ficamos em {endereco}. Quer marcar a avaliação? Manhã ou tarde?`, causa: "demora", pergunta: "onde" }],
     ],
   },
   {
@@ -62,14 +62,14 @@ const ROTEIROS: Roteiro[] = [
       ["p", "Moro no interior, vocês fazem pterígio?", { ondeParou: "Perguntou se opera pterígio", motivo: "Mora no interior e perguntou se a clínica opera pterígio.", mensagem: `${OI} Operamos, sim. Como você vem de fora, posso encaixar a avaliação no dia da sua viagem. Quando você vem?`, causa: "demora" }],
       ["c", "Fazemos! Quando você consegue vir?"],
       ["p", "Vou semana que vem, te aviso"],
-      ["c", "Combinado, fico no aguardo.", { ondeParou: "Ficou de avisar quando vem", motivo: "Vem do interior e ficou de avisar o dia.", mensagem: `${OI} Já sabe que dia você vem? Posso deixar sua avaliação de pterígio reservada.`, causa: "sem-retorno" }],
+      ["c", "Combinado, fico no aguardo.", { chance: "baixa", ondeParou: "Ficou de avisar quando vem", motivo: "Vem do interior e ficou de avisar o dia.", mensagem: `${OI} Já sabe que dia você vem? Posso deixar sua avaliação de pterígio reservada.`, causa: "sem-retorno" }],
     ],
   },
   {
     peso: 7, assunto: "catarata", pedido: "Catarata",
     falas: [
       ["p", "Bom dia, gostaria de marcar consulta para catarata", { ondeParou: "Pediu consulta e não teve resposta", motivo: "Pediu consulta de catarata e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar a consulta de catarata? Fica melhor de manhã ou à tarde?`, causa: "demora" }],
-      ["c", "Bom dia! Tenho {d1} às 9h40. Serve?", { ondeParou: "Faltou confirmar o horário", motivo: "Pediu consulta de catarata e não confirmou o horário.", mensagem: `${OI} Ainda quer marcar a consulta de catarata? Me diz o melhor dia que eu procuro um horário.`, causa: "agenda" }],
+      ["c", "Bom dia! Tenho {d1} às 9h40. Serve?", { chance: "alta", ondeParou: "Faltou confirmar o horário", motivo: "Pediu consulta de catarata e não confirmou o horário.", mensagem: `${OI} Ainda quer marcar a consulta de catarata? Me diz o melhor dia que eu procuro um horário.`, causa: "agenda" }],
       ["p", "Serve sim"],
       ["c", "Agendado: {d1}, às 9h40. Traga os óculos e os exames que tiver.", { ondeParou: "Agendou", motivo: "Consulta de catarata marcada.", mensagem: "", agendou: true, agendadoPara: "{d1}, 9h40", causa: null }],
     ],
@@ -91,14 +91,14 @@ const ROTEIROS: Roteiro[] = [
   {
     peso: 4, assunto: "catarata", pedido: "Catarata",
     falas: [
-      ["p", "Vocês atendem plano? É para cirurgia de catarata", { ondeParou: "Perguntou do plano e não teve resposta", motivo: "Perguntou se aceita plano para catarata e não teve resposta.", mensagem: `${OI} O atendimento é particular. A consulta é {consulta}, em até 6x. Quer marcar?`, causa: "demora", pergunta: "convenio" }],
-      ["c", "Olá! Nosso atendimento é particular. A consulta é {consulta}.", { ondeParou: "Perguntou se aceita plano", motivo: "Queria usar o plano na cirurgia de catarata e parou quando soube que é particular.", mensagem: `${OI} Sobre a catarata: o atendimento é particular, mas a consulta sai por {consulta} em até 6x. Quer que eu veja um horário?`, causa: "convenio", pergunta: "convenio" }],
+      ["p", "Vocês atendem plano? É para cirurgia de catarata", { chance: "baixa", ondeParou: "Perguntou do plano e não teve resposta", motivo: "Perguntou se aceita plano para catarata e não teve resposta.", mensagem: `${OI} O atendimento é particular. A consulta é {consulta}, em até 6x. Quer marcar?`, causa: "demora", pergunta: "convenio" }],
+      ["c", "Olá! Nosso atendimento é particular. A consulta é {consulta}.", { chance: "baixa", ondeParou: "Perguntou se aceita plano", motivo: "Queria usar o plano na cirurgia de catarata e parou quando soube que é particular.", mensagem: `${OI} Sobre a catarata: o atendimento é particular, mas a consulta sai por {consulta} em até 6x. Quer que eu veja um horário?`, causa: "convenio", pergunta: "convenio" }],
     ],
   },
   {
     peso: 3, assunto: "catarata", pedido: "Catarata",
     falas: [
-      ["p", "Boa noite. Queria um horário para minha mãe, ela está com catarata", { ondeParou: "Pediu horário para a mãe", motivo: "Pediu horário de catarata para a mãe e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar a consulta da sua mãe? Fica melhor de manhã ou à tarde?`, causa: "demora", pergunta: "horario" }],
+      ["p", "Boa noite. Queria um horário para minha mãe, ela está com catarata", { chance: "alta", ondeParou: "Pediu horário para a mãe", motivo: "Pediu horário de catarata para a mãe e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar a consulta da sua mãe? Fica melhor de manhã ou à tarde?`, causa: "demora", pergunta: "horario" }],
     ],
   },
   {
@@ -107,7 +107,7 @@ const ROTEIROS: Roteiro[] = [
       ["p", "Oi, quero marcar uma consulta", { ondeParou: "Pediu consulta e não teve resposta", motivo: "Pediu uma consulta e não teve resposta.", mensagem: `${OI} Desculpe a demora. A consulta completa é {consulta}, em até 6x. Prefere manhã ou tarde?`, causa: "demora" }],
       ["c", "Oi! A consulta completa é {consulta}. Prefere manhã ou tarde?", { ondeParou: "Não escolheu o período", motivo: "Pediu consulta e não escolheu manhã ou tarde.", mensagem: `${OI} Ainda quer marcar sua consulta? Me diz se prefere manhã ou tarde.`, causa: "sem-retorno" }],
       ["p", "De manhã"],
-      ["c", "Tenho {d1} às 10h, pode ser?", { ondeParou: "Faltou confirmar o horário", motivo: "Pediu consulta de manhã e não confirmou o horário.", mensagem: `${OI} Faltou confirmar sua consulta de manhã. Qual dia fica melhor?`, causa: "agenda" }],
+      ["c", "Tenho {d1} às 10h, pode ser?", { chance: "alta", ondeParou: "Faltou confirmar o horário", motivo: "Pediu consulta de manhã e não confirmou o horário.", mensagem: `${OI} Faltou confirmar sua consulta de manhã. Qual dia fica melhor?`, causa: "agenda" }],
       ["p", "Pode"],
       ["c", "Combinado, {d1} às 10h. Até lá!", { ondeParou: "Agendou", motivo: "Consulta marcada.", mensagem: "", agendou: true, agendadoPara: "{d1}, 10h", causa: null }],
     ],
@@ -123,19 +123,19 @@ const ROTEIROS: Roteiro[] = [
     peso: 6, assunto: "consulta", pedido: "Consulta",
     falas: [
       ["p", "Vocês ficam onde?", { ondeParou: "Perguntou onde fica", motivo: "Perguntou onde a clínica fica e não teve resposta.", mensagem: `${OI} Ficamos em {endereco}. Quer marcar uma consulta?`, causa: "demora", pergunta: "onde" }],
-      ["c", "Ficamos em {endereco}. Quer marcar uma consulta?", { ondeParou: "Recebeu o endereço e parou", motivo: "Perguntou onde a clínica fica e parou depois do endereço.", mensagem: `${OI} Conseguiu ver onde ficamos? Se quiser, já marco sua consulta. Manhã ou tarde?`, causa: "sem-retorno", pergunta: "onde" }],
+      ["c", "Ficamos em {endereco}. Quer marcar uma consulta?", { chance: "baixa", ondeParou: "Recebeu o endereço e parou", motivo: "Perguntou onde a clínica fica e parou depois do endereço.", mensagem: `${OI} Conseguiu ver onde ficamos? Se quiser, já marco sua consulta. Manhã ou tarde?`, causa: "sem-retorno", pergunta: "onde" }],
     ],
   },
   {
     peso: 3, assunto: "consulta", pedido: "Consulta",
     falas: [
-      ["p", "Tem consulta hoje à tarde?", { ondeParou: "Pediu horário à tarde", motivo: "Pediu consulta à tarde e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua consulta à tarde? Qual dia fica melhor?`, causa: "demora", pergunta: "horario" }],
+      ["p", "Tem consulta hoje à tarde?", { chance: "alta", ondeParou: "Pediu horário à tarde", motivo: "Pediu consulta à tarde e não teve resposta.", mensagem: `${OI} Desculpe a demora. Vamos marcar sua consulta à tarde? Qual dia fica melhor?`, causa: "demora", pergunta: "horario" }],
       ["c", "Hoje não tenho mais, só {d2}.", { ondeParou: "Não tinha horário no dia", motivo: "Queria consulta à tarde no mesmo dia e não tinha vaga.", mensagem: `${OI} No dia que você pediu não tinha vaga. Ainda quer marcar sua consulta à tarde? Me diz o melhor dia.`, causa: "agenda", pergunta: "horario" }],
     ],
   },
   {
     peso: 4, assunto: null, pedido: "Só cumprimentou",
-    falas: [["p", "Boa tarde", { ondeParou: "Mandou só boa tarde", motivo: "Mandou só boa tarde e não teve resposta.", mensagem: `${OI} Como posso te ajudar? É sobre pterígio, catarata ou uma consulta de rotina?`, indefinida: true, comercial: false, causa: "demora" }]],
+    falas: [["p", "Boa tarde", { chance: "baixa", ondeParou: "Mandou só boa tarde", motivo: "Mandou só boa tarde e não teve resposta.", mensagem: `${OI} Como posso te ajudar? É sobre pterígio, catarata ou uma consulta de rotina?`, indefinida: true, comercial: false, causa: "demora" }]],
   },
   {
     peso: 5, assunto: null, pedido: "Resultado de exame",
@@ -200,8 +200,74 @@ export function conversasDoDia(semente: string, dia: Date, c: Cenario): Conversa
     const semNome = sorte() < 0.06;
     const nome = `${NOMES[Math.floor(sorte() * NOMES.length)]} ${SOBRENOMES[Math.floor(sorte() * SOBRENOMES.length)]}`;
     const final = String(Math.floor(sorte() * 9000) + 1000);
-    return { chave: `${zero.toISOString().slice(0, 10)}-${i}-${final}`, nome: semNome ? `Final ${final}` : nome, mensagens: encenar(roteiro, inicio, sorte, c) };
+    const anuncio = roteiro.assunto !== null && Number(final) % 10 < 6;
+    return { chave: `${zero.toISOString().slice(0, 10)}-${i}-${final}`, anuncio, nome: semNome ? `Final ${final}` : nome, mensagens: encenar(roteiro, inicio, sorte, c) };
   });
+}
+
+/** Dia em que a conversa fictícia começou, lido da chave dela. */
+export const diaDaChave = (chave: string) => new Date(`${chave.slice(0, 10)}T12:00:00-03:00`);
+
+const SEGUE = { indefinida: false, comercial: true, mensagem: "" };
+/** Como o paciente responde à retomada, com o peso de cada jeito. `null` é quem não responde. */
+const RESPOSTAS: { peso: number; falas: Fala[] | null }[] = [
+  {
+    peso: 34,
+    falas: [
+      ["p", "Oi! Quero sim, ainda não marquei", { ...SEGUE, chance: "alta", causa: "demora", mensagem: `${OI} Que bom que você ainda quer marcar! Fica melhor de manhã ou à tarde?`, ondeParou: "Disse que ainda quer marcar", motivo: "Respondeu à retomada e disse que ainda quer marcar." }],
+      ["c", "Que bom! Tenho {d1} às 9h. Pode ser?", { ...SEGUE, chance: "alta", causa: "agenda", ondeParou: "Faltou confirmar o horário", motivo: "Respondeu à retomada e não confirmou o horário." }],
+      ["p", "Pode marcar"],
+      ["c", "Marcado: {d1}, às 9h. Até lá!", { ...SEGUE, agendou: true, agendadoPara: "{d1}, 9h", causa: null, ondeParou: "Agendou", motivo: "Marcou depois da retomada." }],
+    ],
+  },
+  {
+    peso: 14,
+    falas: [
+      ["p", "Obrigado, mas achei caro. Vou deixar para depois", { ...SEGUE, naoVaiMarcar: true, chance: "baixa", causa: "preco", pergunta: "preco", ondeParou: "Achou caro", motivo: "Achou caro e deixou para depois." }],
+      ["c", "Entendo. Se mudar de ideia, é só chamar por aqui."],
+    ],
+  },
+  {
+    peso: 9,
+    falas: [
+      ["p", "Só consigo ir à noite, vocês atendem?", { ...SEGUE, causa: "agenda", pergunta: "horario", mensagem: `${OI} À noite a gente não atende. De manhã cedo dá para você?`, ondeParou: "Pediu horário à noite", motivo: "Só consegue ir à noite." }],
+      ["c", "À noite a gente não atende. De manhã cedo dá para você?"],
+      ["p", "Não consigo, trabalho o dia todo", { ...SEGUE, naoVaiMarcar: true, chance: "baixa", causa: "agenda", pergunta: "horario", ondeParou: "O horário não serviu", motivo: "Só conseguia ir à noite." }],
+    ],
+  },
+  {
+    peso: 9,
+    falas: [
+      ["p", "Já marquei em outra clínica, obrigado", { ...SEGUE, naoVaiMarcar: true, chance: "baixa", causa: "concorrente", ondeParou: "Marcou em outro lugar", motivo: "Já tinha marcado em outra clínica." }],
+      ["c", "Tudo bem! Se precisar, estamos por aqui."],
+    ],
+  },
+  {
+    peso: 12,
+    falas: [
+      ["p", "Vou ver com a família e te falo", { ...SEGUE, causa: "sem-retorno", ondeParou: "Ficou de falar com a família", motivo: "Ficou de falar com a família e avisar." }],
+      ["c", "Combinado, fico no aguardo."],
+    ],
+  },
+  { peso: 22, falas: null },
+];
+
+/**
+ * Continua a conversa depois da retomada da recepção: entra a mensagem enviada e, se o paciente responde, a resposta dele
+ * em minutos. O mesmo item dá sempre a mesma resposta. O que o roteiro original previa para depois disso não acontece.
+ */
+export function continuar(x: ConversaFicticia, item: { id: string; feito_em: Date; mensagem: string }, c: Cenario): ConversaFicticia {
+  const antes = x.mensagens.filter((m) => m.em <= item.feito_em);
+  if (!antes.length) return x;
+  const sorte = sorteador(item.id);
+  const ultima = antes[antes.length - 1].leitura;
+  const retomada = { de: "clinica" as const, em: item.feito_em, texto: item.mensagem.replace("{oi}", saudacao(item.feito_em)), leitura: ultima };
+  const { falas } = RESPOSTAS[porPeso(RESPOSTAS.map((r) => r.peso), sorte())];
+  if (!falas) return { ...x, mensagens: [...antes, retomada] };
+  const responde = new Date(item.feito_em.getTime() + (3 + sorte() * 25) * MIN);
+  const assunto = ultima.assunto ?? "consulta";
+  const resposta = encenar({ peso: 0, assunto, pedido: ultima.assunto ? ultima.pedido : "Consulta", falas }, responde, sorte, c);
+  return { ...x, mensagens: [...antes, retomada, ...resposta] };
 }
 
 function encenar(r: Roteiro, inicio: Date, sorte: () => number, c: Cenario) {
@@ -221,7 +287,7 @@ function encenar(r: Roteiro, inicio: Date, sorte: () => number, c: Cenario) {
     if (i > 0) em = de === "c" ? respostaDaClinica(em, sorte, c.expediente) : new Date(em.getTime() + (2 + sorte() * 35) * MIN);
     nota = n ?? nota;
     const leitura: Leitura = {
-      comercial: true, indefinida: false, agendou: false, agendadoPara: null, causa: null, pergunta: null, textoErrado: false, trecho: texto(fala), confianca: "alta",
+      comercial: true, indefinida: false, agendou: false, agendadoPara: null, naoVaiMarcar: false, chance: "media", causa: null, pergunta: null, textoErrado: false, trecho: texto(fala), confianca: "alta",
       ...nota!, pedido: r.pedido, assunto: r.assunto,
       motivo: texto(nota!.motivo), mensagem: texto(nota!.mensagem),
     };

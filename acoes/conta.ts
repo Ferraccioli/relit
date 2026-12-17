@@ -27,7 +27,11 @@ function passouDoLimite(chave: string, limite: number) {
 
 const destino = async (usuarioId: string) => {
   const [m] = await sql<{ papel: Papel }[]>`select papel from membros where usuario_id = ${usuarioId} order by criado_em desc limit 1`;
-  return !m ? "/comecar" : m.papel === "recepcao" ? "/recepcao" : "/inicio";
+  if (!m) {
+    const [agencia] = await sql`select 1 from agencias a join usuarios u on u.email = a.email where u.id = ${usuarioId}`;
+    return agencia ? "/agencia" : "/comecar";
+  }
+  return m.papel === "recepcao" ? "/recepcao" : "/inicio";
 };
 
 export async function entrar(_: Retorno, f: FormData): Promise<Retorno> {
@@ -94,7 +98,7 @@ export async function salvarSenha(token: string, _: Retorno, f: FormData): Promi
 export async function aceitarConvite(token: string, _: Retorno, f: FormData): Promise<Retorno> {
   const nome = texto(f, "nome");
   const senha = String(f.get("senha") ?? "");
-  const [l] = await sql<{ email: string; clinica_id: string; papel: Papel }[]>`select email, clinica_id, papel from links where token_hash = ${resumo(token)} and tipo = 'convite' and usado_em is null and expira_em > now()`;
+  const [l] = await sql<{ email: string; clinica_id: string; papel: Papel | null }[]>`select email, clinica_id, papel from links where token_hash = ${resumo(token)} and tipo in ('convite', 'agencia') and usado_em is null and expira_em > now()`;
   if (!l) return { erro: "Este convite venceu. Peça outro para a clínica." };
   let [u] = await sql<Usuario[]>`select * from usuarios where email = ${l.email}`;
   if (u) {
@@ -105,10 +109,11 @@ export async function aceitarConvite(token: string, _: Retorno, f: FormData): Pr
     if (!senhaForte(senha)) return { erro: "Falta completar os requisitos da senha." };
     [u] = await sql<Usuario[]>`insert into usuarios (email, nome, senha_hash, senha_em) values (${l.email}, ${nome}, ${await cifrarSenha(senha)}, now()) returning *`;
   }
-  await sql`insert into membros (clinica_id, usuario_id, papel) values (${l.clinica_id}, ${u.id}, ${l.papel}) on conflict (clinica_id, usuario_id) do update set papel = excluded.papel, criado_em = now()`;
+  // Convite sem papel é o da agência: ela vê as clínicas pelo e-mail, sem entrar na equipe.
+  if (l.papel) await sql`insert into membros (clinica_id, usuario_id, papel) values (${l.clinica_id}, ${u.id}, ${l.papel}) on conflict (clinica_id, usuario_id) do update set papel = excluded.papel, criado_em = now()`;
   await sql`update links set usado_em = now() where token_hash = ${resumo(token)}`;
   await abrirSessao(u.id);
-  redirect(l.papel === "recepcao" ? "/recepcao" : "/inicio");
+  redirect(!l.papel ? "/agencia" : l.papel === "recepcao" ? "/recepcao" : "/inicio");
 }
 
 async function euMesmo() {
@@ -164,6 +169,7 @@ export async function confirmarEmail(token: string) {
   const [outra] = await sql`select 1 from usuarios where email = ${l.email}`;
   if (outra) return false;
   await sql`insert into autorizados (email, admin) select ${l.email}, a.admin from usuarios u join autorizados a on a.email = u.email where u.id = ${l.usuario_id} on conflict do nothing`;
+  await sql`update agencias set email = ${l.email} where email = (select email from usuarios where id = ${l.usuario_id}) and not exists (select 1 from agencias where email = ${l.email})`;
   await sql`update usuarios set email = ${l.email} where id = ${l.usuario_id}`;
   await sql`update links set usado_em = now() where token_hash = ${resumo(token)}`;
   return true;
