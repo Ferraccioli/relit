@@ -3,7 +3,9 @@ import type { Especiais, Horario } from "./motor.ts";
 export type Papel = "gestao" | "recepcao";
 export type Plano = "gratis" | "diagnostico" | "acompanhamento";
 export type Cartao = { final: string; bandeira: string; validade: string; token?: string };
-export type TipoAviso = "analise" | "semana" | "mes";
+export type TipoAviso = "analise" | "semana" | "mes" | "uso";
+/** Lembrete quando ninguém pede a análise: depois de `dias` úteis, se chegaram `conversas` novas, para quem está em `para`. */
+export type Lembrete = { ligado: boolean; dias: number; conversas: number; para: "todos" | "gestao" | "recepcao" };
 
 export type Usuario = { id: string; email: string; nome: string; celular: string; foto: string | null; senha_hash: string | null; senha_em: Date | null; google_sub: string | null };
 
@@ -21,6 +23,11 @@ export type Clinica = {
   horario: Horario;
   especiais: Especiais;
   janela_min: number;
+  /** Dias úteis para retomar quem parou. */
+  prazo_dias: number;
+  lembrete: Lembrete;
+  /** Último aviso de uso do plano, como "2026-12:80". */
+  uso_avisado: string | null;
   avisos: Record<TipoAviso, { email: boolean; tela: boolean }>;
   plano: Plano;
   assinatura: "ativa" | "recusada" | "pausada" | "cancelada" | null;

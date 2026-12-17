@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { faixa } from "../lib/dinheiro.ts";
 import { continuar, conversasDoDia } from "../lib/gerador.ts";
-import { type Analise, type Episodio, type Expediente, type Mensagem, diasUteisDepois, estaAberta, faixaDaTaxa, HORARIO_PADRAO, minutosUteis, porChance, primeirasRespostas, primeiraResposta, separarEpisodios, situacao, desfecho, valorDoPaciente, valorParado } from "../lib/motor.ts";
+import { type Analise, type Episodio, type Expediente, type Mensagem, diasUteisDepois, estaAberta, faixaDaTaxa, HORARIO_PADRAO, minutosUteis, nivelDe, porPotencial, prazoDeRetorno, primeirasRespostas, primeiraResposta, separarEpisodios, situacao, desfecho, valeDoServico, valorDoPaciente, valorParado } from "../lib/motor.ts";
 import { dataLonga, ha, instante, inicioDoDia } from "../lib/tempo.ts";
 
 // Dezembro de 2026: dia 1 é terça, 5 é sábado, 6 é domingo, 7 é segunda.
@@ -62,18 +62,19 @@ test("primeira resposta separa clínica aberta e fechada", () => {
   assert.deepEqual(r, { dentro: 20, fora: 720 });
 });
 
-const pterigio = { id: "s", nome: "Cirurgia de pterígio", preco: 2500, taxa: 3 };
-const consulta = { id: "k", nome: "Consulta completa", preco: 170, taxa: 5 };
+const pterigio = { id: "s", nome: "Cirurgia de pterígio", preco: 2500, taxa: 3, cirurgia: 7 };
+const consulta = { id: "k", nome: "Consulta completa", preco: 170, taxa: 5, cirurgia: null };
 
 test("taxa vira faixa em volta do número que a clínica pôs", () => {
   assert.deepEqual([1, 3, 5, 7, 10].map(faixaDaTaxa), [{ de: 1, ate: 2 }, { de: 3, ate: 4 }, { de: 4, ate: 6 }, { de: 6, ate: 9 }, { de: 8, ate: 10 }]);
 });
 
-test("valor soma preço vezes a taxa de cada serviço, sem contar quem recusou", () => {
+test("receita a recuperar soma quem parou vezes quantos marcam vezes quanto vale quem marca, sem contar quem recusou", () => {
   const recusou = ep({ analise: { ...analise, naoVaiMarcar: true } });
   const v = valorParado([ep({}), ep({}), ep({ servico_id: "k" }), ep({ agendou: true }), recusou], [pterigio, consulta], t(8, 9), e, 15);
   assert.deepEqual(v.linhas.map((l) => [l.servico.id, l.parados]), [["s", 2], ["k", 1]]);
-  assert.deepEqual(v.total, [1568, 2102]);
+  assert.deepEqual(v.linhas.map((l) => l.vale), [1920, 170]);
+  assert.deepEqual(v.total, [1220, 1638]);
 });
 
 test("paciente de cirurgia rende a cirurgia e a consulta", () => {
@@ -82,10 +83,33 @@ test("paciente de cirurgia rende a cirurgia e a consulta", () => {
   assert.equal(valorDoPaciente(null, [pterigio, consulta]), 0);
 });
 
-test("lista ordena por chance, depois valor, depois quem falou por último", () => {
+test("quem marca cirurgia vale a consulta mais a parte das avaliações que vira cirurgia", () => {
+  assert.equal(valeDoServico(pterigio, [pterigio, consulta]), 1920);
+  assert.equal(valeDoServico(consulta, [pterigio, consulta]), 170);
+  assert.equal(valeDoServico({ ...pterigio, cirurgia: null }, [pterigio, consulta]), 2670);
+  assert.equal(valeDoServico(pterigio, [pterigio]), 1750);
+});
+
+test("lista ordena por potencial, chance vezes valor, depois quem falou por último", () => {
   const item = (id: string, chance: "alta" | "media" | "baixa", valor: number, dia: number) => ({ id, chance, valor, ultima_em: t(dia, 9) });
-  const ordem = [item("a", "baixa", 9000, 8), item("b", "alta", 170, 7), item("c", "media", 170, 7), item("d", "media", 170, 8), item("e", "alta", 2670, 1)].sort(porChance);
-  assert.equal(ordem.map((x) => x.id).join(""), "ebdca");
+  const ordem = [item("a", "baixa", 9000, 8), item("b", "alta", 170, 7), item("c", "media", 170, 7), item("d", "media", 170, 8), item("e", "alta", 2670, 1)].sort(porPotencial);
+  assert.equal(ordem.map((x) => x.id).join(""), "eabdc");
+});
+
+test("potencial alto a partir de R$ 1.500, médio a partir de R$ 500", () => {
+  assert.equal(nivelDe({ chance: "alta", valor: 2670 }), "alto");
+  assert.equal(nivelDe({ chance: "alta", valor: 2500 }), "alto");
+  assert.equal(nivelDe({ chance: "media", valor: 2670 }), "medio");
+  assert.equal(nivelDe({ chance: "baixa", valor: 4170 }), "medio");
+  assert.equal(nivelDe({ chance: "alta", valor: 170 }), "baixo");
+});
+
+test("prazo de retorno conta dias de atendimento depois do dia em que parou", () => {
+  const dia = (d: Date) => d.getTime();
+  assert.equal(dia(prazoDeRetorno(t(1, 16), 2, e)), dia(t(3, 0)));
+  assert.equal(dia(prazoDeRetorno(t(4, 9), 2, e)), dia(t(7, 0)));
+  assert.equal(dia(prazoDeRetorno(t(23, 9), 2, e)), dia(t(26, 0)));
+  assert.equal(dia(prazoDeRetorno(t(1, 9), 1, e)), dia(t(2, 0)));
 });
 
 test("desfecho da retomada é lido no que veio depois dela", () => {
@@ -105,6 +129,8 @@ test("datas e valores na escrita da tela", () => {
   assert.equal(ha(t(5, 23), t(8, 1)), "há 3 dias");
   assert.equal(faixa([29_100, 38_400]), "R$ 29 a 38 mil");
   assert.equal(faixa([6_324, 9_486]), "R$ 6,3 a 9,5 mil");
+  assert.equal(faixa([10_900, 14_500]), "R$ 11 a 15 mil");
+  assert.equal(faixa([8_300, 11_200]), "R$ 8 a 11 mil");
   assert.equal(faixa([340, 510]), "R$ 340 a 510");
 });
 

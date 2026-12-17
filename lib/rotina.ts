@@ -44,7 +44,7 @@ export async function trabalhar(clinicaId: string, ritmo = 900) {
 }
 
 async function avisarAnalise(c: Clinica, { n, alta }: { n: number; alta: number }) {
-  const texto = n === 0 ? "Análise pronta: ninguém para retomar" : `Análise pronta: ${n} para retomar${alta ? `, ${alta} com mais chance` : ""}`;
+  const texto = n === 0 ? "Análise pronta: ninguém para retomar" : `Análise pronta: ${n} para retomar${alta ? `, ${alta} ${alta === 1 ? "quente" : "quentes"}` : ""}`;
   if (c.avisos.analise.tela) await notificar(c.id, null, texto, "/recepcao");
   if (!c.avisos.analise.email || !c.analise_pedida_por) return;
   const [quem] = await sql<{ email: string }[]>`select email from usuarios where id = ${c.analise_pedida_por}`;

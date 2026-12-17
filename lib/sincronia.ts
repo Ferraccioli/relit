@@ -16,7 +16,7 @@ export async function lerClinica(id: string) {
   const [clinica] = await sql<Clinica[]>`select * from clinicas where id = ${id}`;
   return clinica;
 }
-export const lerServicos = (clinicaId: string) => sql<Servico[]>`select id, nome, preco, taxa from servicos where clinica_id = ${clinicaId} order by ordem`;
+export const lerServicos = (clinicaId: string) => sql<Servico[]>`select id, nome, preco, taxa, cirurgia from servicos where clinica_id = ${clinicaId} order by ordem`;
 export const lerNumeros = (clinicaId: string) => sql<Numero[]>`select * from numeros where clinica_id = ${clinicaId} order by conectado_em`;
 export const expediente = (c: Clinica): Expediente => ({ horario: c.horario, especiais: c.especiais });
 

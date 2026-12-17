@@ -6,6 +6,7 @@ import { BotaoAnalisar, UltimaAnalise } from "@/components/Analisar";
 import { Enviar } from "@/components/Enviar";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
+import { Lembrete } from "@/components/Lembrete";
 import { Barra, Colunas, Legenda, Selo, contaDoValor } from "@/components/Partes";
 import { AvisoRecusado, Pausada } from "@/components/Pausada";
 import { AvisoDesconectado } from "@/components/Reconectar";
@@ -14,11 +15,12 @@ import { sql } from "@/lib/banco.ts";
 import { faixa, valorCurto } from "@/lib/dinheiro.ts";
 import { expedienteDoDia } from "@/lib/motor.ts";
 import { primeiroNome } from "@/lib/nomes.ts";
-import { coberturaDosNumeros, contarLista, finalDe, lerDiagnostico, listaDeHoje, nomeDe, numerosDoInicio, porcento, previa, resumir } from "@/lib/painel.ts";
+import { type ContaDaLista, coberturaDosNumeros, contarLista, finalDe, lembreteDe, lerDiagnostico, listaDeHoje, nomeDe, numerosDoInicio, porcento, previa, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { analiseDe, expediente, lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
-import { DIA, chaveDia, dataCurta, dataLonga, desdeQuando, diaDoMes, duracao, fimDeAno, ha, inicioDoDia, inicioDoMes, nomeDoMes, partes, saudacao } from "@/lib/tempo.ts";
+import { DIA, chaveDia, dataCurta, dataLonga, desdeQuando, diaDoMes, duracao, fimDeAno, ha, inicioDoMes, nomeDoMes, partes, saudacao, semanaDe } from "@/lib/tempo.ts";
 import { type Clinica, DIAS_ATE_PAUSAR, LIMITE, type Numero } from "@/lib/tipos.ts";
+import type { Servico } from "@/lib/motor.ts";
 import { Andamento, PreviaDoDiagnostico, SemHistorico } from "./Andamento";
 
 export const metadata: Metadata = { title: "Início" };
@@ -71,9 +73,13 @@ export default async function Inicio() {
         </div>
       </Tela>
     );
+  const [lembrete, servicos] = await Promise.all([lembreteDe(c, "gestao", agora), lerServicos(c.id)]);
+  const lista = await contarLista(c, servicos, agora);
+  const cartao = <CartaoDaLista lista={lista} de={lembrete ? semanaDe(lembrete.desde) : null} />;
   return (
     <Tela titulo={oi} sub={dataLonga(agora)} lado={<>{conexao}<span style={{ width: 0 }} /><UltimaAnalise {...analise} /><BotaoAnalisar {...analise} /></>} avisos={avisos}>
-      {dias < 7 ? <Comeco c={c} usuarioId={usuario.id} agora={agora} /> : <MeioDoMes c={c} agora={agora} />}
+      {lembrete && <Lembrete dias={lembrete.dias} novas={lembrete.novas} desde={semanaDe(lembrete.desde)} analise={analise} gestao />}
+      {dias < 7 ? <Comeco c={c} servicos={servicos} lista={lista} cartao={cartao} usuarioId={usuario.id} agora={agora} /> : <MeioDoMes c={c} servicos={servicos} lista={lista} cartao={cartao} agora={agora} />}
     </Tela>
   );
 }
@@ -99,8 +105,8 @@ async function Primeira({ c, numero, oi, agora }: { c: Clinica; numero: Numero; 
 async function Pronto({ c, retrato, ate }: { c: Clinica; retrato: Parameters<typeof resumir>[0]; ate: Date }) {
   const r = resumir(retrato, c, await lerServicos(c.id), ate);
   const numeros = [
-    [faixa(r.valor.total), "podem voltar com quem quase marcou", "#A0560E"],
-    [mil(r.parados.length), `com chance de marcar${r.maisChance ? `, ${mil(r.maisChance)} com mais chance` : ""}`, "#15171B"],
+    [faixa(r.valor.total), "de receita a recuperar", "#A0560E"],
+    [mil(r.parados.length), `com chance de marcar${r.quentes ? `, ${mil(r.quentes)} ${r.quentes === 1 ? "quente" : "quentes"}` : ""}`, "#15171B"],
     [duracao(r.resposta.fora), "de espera fora do horário", "#15171B"],
   ];
   return (
@@ -123,8 +129,9 @@ async function Pronto({ c, retrato, ate }: { c: Clinica; retrato: Parameters<typ
   );
 }
 
-async function CartaoDaLista({ c }: { c: Clinica }) {
-  const { n, alta, valor } = await contarLista(c.id);
+/** A lista aberta: receita a recuperar, quantos e quantos vencem hoje. `de` diz o dia da última análise quando ela ficou velha. */
+function CartaoDaLista({ lista, de }: { lista: ContaDaLista; de: string | null }) {
+  const { n, quentes, receita, vencemHoje } = lista;
   if (!n)
     return (
       <div className="quente col" style={{ gap: 20, justifyContent: "space-between" }}>
@@ -135,13 +142,14 @@ async function CartaoDaLista({ c }: { c: Clinica }) {
         </div>
       </div>
     );
+  const linha = [`${n === 1 ? "1 paciente" : `${mil(n)} pacientes`}${quentes ? `, ${mil(quentes)} ${quentes === 1 ? "quente" : "quentes"}` : ""}.`, de ? "A lista pode ter mudado" : vencemHoje ? `${mil(vencemHoje)} ${vencemHoje === 1 ? "vence" : "vencem"} hoje` : ""].filter(Boolean).join(" ");
   return (
     <div className="quente col" style={{ gap: 28, justifyContent: "space-between" }}>
-      <span style={{ fontSize: 15, color: "#6A4210" }}>Para retomar hoje</span>
+      <span style={{ fontSize: 15, color: "#6A4210" }}>{de ? `Receita a recuperar, na lista de ${de}` : "Receita a recuperar hoje"}</span>
       <div className="row" style={{ gap: 16, alignItems: "flex-end", justifyContent: "space-between" }}>
-        <div className="col" style={{ gap: 10 }}>
-          <span style={{ fontSize: 96, lineHeight: 0.85, fontWeight: 300, letterSpacing: -4 }}>{n}</span>
-          {alta > 0 && <span style={{ fontSize: 15, color: "#6A4210", textWrap: "balance" }}>{alta} com mais chance{valor > 0 && `\u00a0· até ${valorCurto(valor)}`}</span>}
+        <div className="col" style={{ gap: 12, minWidth: 0 }}>
+          <span style={{ fontSize: 64, lineHeight: 0.9, fontWeight: 300, letterSpacing: -2.6, whiteSpace: "nowrap" }} title="Soma de cada paciente da lista: chance de marcar vezes o valor do serviço">{receita[1] ? faixa(receita) : mil(n)}</span>
+          <span style={{ fontSize: 15, color: "#6A4210", textWrap: "balance" }}>{linha.replace(/\.$/, "")}</span>
         </div>
         <Link href="/recepcao" className="btn">Abrir a lista</Link>
       </div>
@@ -154,7 +162,7 @@ async function MaisChance({ c, usuarioId, agora }: { c: Clinica; usuarioId: stri
   return (
     <div className="panel col" style={{ gap: 6 }}>
       <div className="row" style={{ justifyContent: "space-between", paddingBottom: 10, minHeight: 46 }}>
-        <span className="h3">Mais chance de marcar</span>
+        <span className="h3">Comece por estes</span>
         {itens.length > 0 && <Link href="/recepcao" className="act lk">Ver a lista</Link>}
       </div>
       {itens.map((i) => (
@@ -182,22 +190,50 @@ const nomeComFinal = (i: { nome: string; telefone: string | null; chave: string 
   return final && !nome.startsWith("Final ") ? `${nome} · final ${final}` : nome;
 };
 
-async function Comeco({ c, usuarioId, agora }: { c: Clinica; usuarioId: string; agora: Date }) {
-  const servicos = await lerServicos(c.id);
-  const [n, uso, numeros, cobertura] = await Promise.all([numerosDoInicio(c, servicos, agora), usoDoMes(c.id, agora), lerNumeros(c.id), coberturaDosNumeros(c.id)]);
+type Partes = { c: Clinica; servicos: Servico[]; lista: ContaDaLista; cartao: React.ReactNode; agora: Date };
+
+/** Datas de fim de ano que ninguém conferiu, com a clínica aberta. Só aparece em dezembro. */
+const semHorarioNoFimDeAno = (c: Clinica, agora: Date) => (partes(agora).mes === 11 ? fimDeAno(agora).filter((d) => d > agora && !(chaveDia(d) in c.especiais) && expedienteDoDia(d, expediente(c))) : []);
+
+function Pendencia({ icone, alerta, titulo, texto, children, extra }: { icone: Parameters<typeof Icone>[0]["nome"]; alerta?: boolean; titulo: string; texto: string; children: React.ReactNode; extra?: React.ReactNode }) {
+  return (
+    <div className="pend">
+      <span className={alerta ? "pico w" : "pico"}><Icone nome={icone} tam={18} /></span>
+      <div className="col" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+        <span style={{ fontSize: 15, fontWeight: 500, overflow: "hidden", textOverflow: "ellipsis" }}>{titulo}</span>
+        <span className="mut" style={{ fontSize: 13 }}>{texto}</span>
+        {extra}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+const FimDeAno = ({ datas }: { datas: Date[] }) =>
+  datas.length > 0 && (
+    <Pendencia icone="relogio" alerta titulo="Fim de ano sem horário" texto={`${new Intl.ListFormat("pt-BR").format(datas.map(dataCurta))} ${datas.length > 1 ? "contam como dia normal" : "conta como dia normal"}`}>
+      <Link href="/config/horario" className="act lk">Ajustar</Link>
+    </Pendencia>
+  );
+
+async function Comeco({ c, lista, cartao, usuarioId, agora, servicos }: Partes & { usuarioId: string }) {
+  const [n, uso, cobertura] = await Promise.all([numerosDoInicio(c, servicos, agora), usoDoMes(c.id, agora), coberturaDosNumeros(c.id)]);
   const lidas = [...cobertura.values()].flatMap((x) => (x.parte === null ? [] : [x.parte]));
-  const ligados = numeros.filter((x) => x.conectado).length;
+  const naMeta = n.semana.resposta.dentro !== null && n.semana.resposta.dentro <= c.janela_min;
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr", gap: 16 }}>
-        <CartaoDaLista c={c} />
+        {cartao}
         <div className="panel col" style={{ gap: 20, justifyContent: "space-between" }}>
           <span className="sub" style={{ fontSize: 15 }}>Primeira resposta, últimos 7 dias</span>
           <div className="col" style={{ gap: 10 }}>
-            {([["No horário", n.semana.resposta.dentro, "#15171B"], ["Fora do horário", n.semana.resposta.fora, "#A0560E"]] as const).map(([nome, min, color]) => (
-              <div key={nome} className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
-                <span className="mut" style={{ fontSize: 14 }}>{nome}</span>
-                <span style={{ fontSize: 32, fontWeight: 300, letterSpacing: -1, color }}>{duracao(min)}</span>
+            {([["No horário", n.semana.resposta.dentro, "#15171B"], ["Fora do horário", n.semana.resposta.fora, "#A0560E"]] as const).map(([nome, min, color], i) => (
+              <div key={nome} className="col" style={{ gap: 4 }}>
+                <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline" }}>
+                  <span className="mut" style={{ fontSize: 14 }}>{nome}</span>
+                  <span style={{ fontSize: 32, fontWeight: 300, letterSpacing: -1, color, whiteSpace: "nowrap" }}>{duracao(min)}</span>
+                </div>
+                {i === 0 && <span className={naMeta ? "chip ok" : "chip warn"} style={{ height: 24, fontSize: 12, alignSelf: "flex-start" }}>Meta: {c.janela_min} min</span>}
               </div>
             ))}
           </div>
@@ -212,27 +248,26 @@ async function Comeco({ c, usuarioId, agora }: { c: Clinica; usuarioId: string; 
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "2fr 1fr", gap: 16 }}>
         <MaisChance c={c} usuarioId={usuarioId} agora={agora} />
-        <div className="panel col" style={{ gap: 22 }}>
-          <span className="h3">Uso do mês</span>
-          <Barra forte nome="Conversas analisadas" valor={`${mil(uso)} de ${mil(LIMITE.mes)}`} parte={uso / LIMITE.mes} />
-          <Barra forte nome="Números conectados" valor={`${ligados} de ${numeros.length}`} parte={ligados / numeros.length} />
-          {lidas.length > 0 && (
-            <div className="row" style={{ gap: 8, fontSize: 14 }} title="Mensagens lidas pelo Relit sobre as que chegaram no WhatsApp">
-              <Icone nome="escudo" tam={16} cor="#1E6B3E" />
-              <span className="sub">{porcento(Math.min(...lidas))} das mensagens analisadas</span>
-            </div>
+        <div className="panel col" style={{ gap: 6 }}>
+          <span className="h3" style={{ paddingBottom: 10 }}>Pendências</span>
+          {lista.vencidos.n > 0 && (
+            <Pendencia icone="balao" alerta titulo={`${mil(lista.vencidos.n)} com o prazo vencido`} texto={`${lista.vencidos.n === 1 ? "Pode render" : "Somam"} ${faixa(lista.vencidos.receita)}`}>
+              <Link href="/recepcao" className="act lk">Abrir</Link>
+            </Pendencia>
           )}
+          <FimDeAno datas={semHorarioNoFimDeAno(c, agora)} />
+          <Pendencia icone="grafico" alerta={uso >= LIMITE.mes * 0.8} titulo={`${mil(uso)} de ${mil(LIMITE.mes)} conversas`} texto={lidas.length ? `${porcento(Math.min(...lidas))} das mensagens analisadas` : "Conversas analisadas neste mês"} extra={<div className="bar" style={{ marginTop: 8 }}><div style={{ width: `${Math.min(100, (uso / LIMITE.mes) * 100)}%` }} /></div>}>
+            <Link href="/plano" className="act lk">Ver uso</Link>
+          </Pendencia>
         </div>
       </div>
     </>
   );
 }
 
-async function MeioDoMes({ c, agora }: { c: Clinica; agora: Date }) {
-  const servicos = await lerServicos(c.id);
-  const [n, lista, uso, [convite]] = await Promise.all([
+async function MeioDoMes({ c, servicos, lista, cartao, agora }: Partes) {
+  const [n, uso, [convite]] = await Promise.all([
     numerosDoInicio(c, servicos, agora),
-    contarLista(c.id),
     usoDoMes(c.id, agora),
     sql<{ email: string; papel: string; criado_em: Date }[]>`select email, papel, criado_em from links where clinica_id = ${c.id} and tipo = 'convite' and usado_em is null order by criado_em limit 1`,
   ]);
@@ -240,14 +275,13 @@ async function MeioDoMes({ c, agora }: { c: Clinica; agora: Date }) {
   const parados = n.mes.valor.linhas.reduce((s, l) => s + l.parados, 0);
   const resposta = n.mes.resposta;
   const naMeta = resposta !== null && resposta <= c.janela_min;
-  const semHorario = partes(agora).mes === 11 ? fimDeAno(agora).filter((d) => d > agora && !(chaveDia(d) in c.especiais) && expedienteDoDia(d, expediente(c))) : [];
   const cheio = uso >= LIMITE.mes * 0.8;
   return (
     <>
       <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr 1fr", gap: 16 }}>
-        <CartaoDaLista c={c} />
+        {cartao}
         <div className="panel col" style={{ gap: 16, justifyContent: "space-between" }}>
-          <span className="sub" style={{ fontSize: 15 }}>Pode voltar com quem quase marcou</span>
+          <span className="sub" style={{ fontSize: 15 }}>Receita a recuperar em {mes}</span>
           <div className="col" style={{ gap: 6 }}>
             <span className="big" style={{ color: "#A0560E", whiteSpace: "nowrap" }} title={contaDoValor(n.mes.valor.linhas)}>{parados ? faixa(n.mes.valor.total) : "R$ 0"}</span>
             <span className="mut" style={{ fontSize: 14 }}>{parados === 1 ? "1 paciente parou" : `${mil(parados)} pacientes pararam`} em {mes}</span>
@@ -258,7 +292,7 @@ async function MeioDoMes({ c, agora }: { c: Clinica; agora: Date }) {
           <span className="sub" style={{ fontSize: 15 }}>Primeira resposta no horário</span>
           <div className="col" style={{ gap: 8 }}>
             <span style={{ fontSize: 56, lineHeight: 1, fontWeight: 300, letterSpacing: -2 }}>{duracao(resposta)}</span>
-            <span className="row" style={{ gap: 8 }}>
+            <span className="row" style={{ gap: 8, flexWrap: "wrap" }}>
               <span className={naMeta ? "chip ok" : "chip warn"}>Meta: {c.janela_min} min</span>
               {n.mes.antes !== null && <span className="mut" style={{ fontSize: 14 }}>era {duracao(n.mes.antes)} em {nomeDoMes(inicioDoMes(agora, -1))}</span>}
             </span>
@@ -285,26 +319,12 @@ async function MeioDoMes({ c, agora }: { c: Clinica; agora: Date }) {
         </div>
         <div className="panel col" style={{ gap: 6 }}>
           <span className="h3" style={{ paddingBottom: 10 }}>Pendências</span>
-          {lista.desde && lista.desde < inicioDoDia(agora) && (
-            <div className="pend">
-              <span className="pico w"><Icone nome="balao" tam={18} /></span>
-              <div className="col" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 15, fontWeight: 500 }}>{lista.alta} com mais chance {lista.alta === 1 ? "espera" : "esperam"} {ha(lista.desde, agora).replace("ontem", "desde ontem")}</span>
-                {lista.valor > 0 && <span className="mut" style={{ fontSize: 13 }}>{lista.alta === 1 ? "Pode" : "Podem"} render até {valorCurto(lista.valor)}</span>}
-              </div>
+          {lista.vencidos.quentes > 0 && (
+            <Pendencia icone="balao" alerta titulo={`${mil(lista.vencidos.quentes)} ${lista.vencidos.quentes === 1 ? "quente" : "quentes"} com prazo vencido`} texto={`${lista.vencidos.quentes === 1 ? "Pode" : "Podem"} render até ${valorCurto(lista.vencidos.receitaQuentes[1])}`}>
               <Link href="/recepcao" className="act lk">Abrir</Link>
-            </div>
+            </Pendencia>
           )}
-          {semHorario.length > 0 && (
-            <div className="pend">
-              <span className="pico w"><Icone nome="relogio" tam={18} /></span>
-              <div className="col" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                <span style={{ fontSize: 15, fontWeight: 500 }}>Fim de ano sem horário</span>
-                <span className="mut" style={{ fontSize: 13 }}>{new Intl.ListFormat("pt-BR").format(semHorario.map(dataCurta))} {semHorario.length > 1 ? "contam como dia normal" : "conta como dia normal"}</span>
-              </div>
-              <Link href="/config/horario" className="act lk">Ajustar</Link>
-            </div>
-          )}
+          <FimDeAno datas={semHorarioNoFimDeAno(c, agora)} />
           {convite && (
             <div className="pend">
               <span className="pico"><Icone nome="pessoa" tam={18} /></span>

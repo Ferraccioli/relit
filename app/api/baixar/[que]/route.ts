@@ -1,9 +1,9 @@
 import { strToU8, zipSync } from "fflate";
-import { CHANCES } from "@/components/Partes";
+import { TEMPERATURA } from "@/lib/motor.ts";
 import { sql } from "@/lib/banco.ts";
 import type { Pagamento } from "@/lib/cobranca.ts";
 import { faixa, precoCheio, valorCurto } from "@/lib/dinheiro.ts";
-import { acoes, type Filtro, filtroDa, lerDiagnostico, mesEmTexto, mesesComRelatorio, proximosPassos, quemRetomar, relatorioDoMes, resumir } from "@/lib/painel.ts";
+import { acoes, type Filtro, filtroDa, lerDiagnostico, mesEmTexto, mesesComRelatorio, planoMedido, porcentagem, quemRetomar, relatorioDoMes, resumir } from "@/lib/painel.ts";
 import { novoPdf, tabelaDeValor } from "@/lib/pdf.ts";
 import { acessoGestao } from "@/lib/sessao.ts";
 import { lerServicos } from "@/lib/sincronia.ts";
@@ -42,20 +42,20 @@ async function diagnostico(c: Clinica) {
     ["Chegaram com a clínica fechada", String(r.fechada)],
     ["Espera fora do horário, na mediana", duracao(r.resposta.fora)],
     ["Pararam perto de marcar", String(r.parados.length)],
-    ["Com mais chance de marcar", String(r.maisChance)],
+    ["Quentes, com mais chance de marcar", String(r.quentes)],
     ["Pararam na última mensagem da clínica", String(r.naClinica)],
   ], [3, 1]);
-  f.secao(`Pode voltar com quem quase marcou: ${r.parados.length ? faixa(r.valor.total) : "R$ 0"}`);
+  f.secao(`Receita a recuperar: ${r.parados.length ? faixa(r.valor.total) : "R$ 0"}`);
   tabelaDeValor(f, r.valor.linhas);
   f.secao("Onde perde e o que fazer");
   f.tabela(["Quanto", "Onde", "O que fazer"], acoes(r, c.janela_min).map((a) => [a.numero, a.titulo, a.texto]), [1, 2.4, 3.2]);
   if (r.motivos.length) {
-    f.secao("Por que não marcaram");
+    f.secao("Por que ficaram sem agendamento");
     f.tabela(["Motivo", "Pacientes"], r.motivos.map((m) => [m.nome, String(m.n)]), [3, 1]);
     f.apoio("Lido nas conversas. Um paciente pode ter mais de um motivo.");
   }
   f.secao("Quem retomar primeiro");
-  if (pessoas.length) f.tabela(["Paciente", "Chance", "Pedido e onde parou", "Mensagem"], pessoas.map((p) => [p.nome, CHANCES[p.chance], `${p.pedido}. ${p.parou}`, p.mensagem.replace("{oi}", oi)]), [1.4, 1, 1.9, 3.2]);
+  if (pessoas.length) f.tabela(["Paciente", "Temperatura", "Pedido e onde parou", "Mensagem"], pessoas.map((p) => [p.nome, TEMPERATURA[p.chance], `${p.pedido}. ${p.parou}`, p.mensagem.replace("{oi}", oi)]), [1.4, 1, 1.9, 3.2]);
   else f.texto("Ninguém parou nos últimos 14 dias.");
   return arquivo(await f.fechar(), "diagnostico-relit.pdf", "application/pdf");
 }
@@ -66,7 +66,7 @@ async function retomar(c: Clinica) {
   const oi = saudacao(new Date());
   const servicos = await lerServicos(c.id);
   const pessoas = await quemRetomar(resumir(d.retrato, c, servicos, d.ate).parados, servicos, d.ate);
-  return arquivo(planilha(["Paciente", "Telefone", "Chance", "Pode render", "Pedido", "Onde parou", "Mensagem"], pessoas.map((p) => [p.nome, p.telefone ?? `final ${p.final}`, CHANCES[p.chance], p.valor ? valorCurto(p.valor) : "", p.pedido, p.parou, p.mensagem.replace("{oi}", oi)])), "quem-retomar.csv", "text/csv; charset=utf-8");
+  return arquivo(planilha(["Paciente", "Telefone", "Temperatura", "Pode render", "Pedido", "Onde parou", "Mensagem"], pessoas.map((p) => [p.nome, p.telefone ?? `final ${p.final}`, TEMPERATURA[p.chance], p.valor ? valorCurto(p.valor) : "", p.pedido, p.parou, p.mensagem.replace("{oi}", oi)])), "quem-retomar.csv", "text/csv; charset=utf-8");
 }
 
 async function relatorio(c: Clinica, chave: string | null, filtro: Filtro) {
@@ -78,16 +78,21 @@ async function relatorio(c: Clinica, chave: string | null, filtro: Filtro) {
   f.apoio(c.nome);
   f.secao("O mês em números");
   for (const l of mesEmTexto(r).split("\n")) f.texto(l);
-  f.secao(`Pode voltar com quem quase marcou: ${r.parados ? faixa(r.valor.total) : "R$ 0"}`);
+  f.secao(`Receita a recuperar: ${r.parados ? faixa(r.valor.total) : "R$ 0"}`);
   tabelaDeValor(f, r.valor.linhas);
   f.secao("Como terminaram os retomados");
   f.tabela(["Dias do mês", "Marcaram", "Não marcaram", "Ainda conversando"], r.semanas.map((s) => [s.rotulo, String(s.agendou), String(s.nao), String(s.conversando)]), [2, 1, 1, 1]);
-  if (r.razoes.length) {
-    f.secao("Por que não marcaram");
-    f.tabela(["Motivo", "Pacientes"], r.razoes.map((x) => [x.nome, String(x.n)]), [3, 1]);
+  if (r.causas.length) {
+    f.secao("Por que ficaram sem agendamento");
+    f.tabela(["Motivo", "Pacientes"], r.causas.map((x) => [x.nome, String(x.n)]), [3, 1]);
   }
+  f.secao("Da primeira mensagem ao agendamento");
+  f.tabela(["Etapa", "Conversas"], r.funil.map(([nome, n]) => [nome, String(n)]), [3, 1]);
+  f.secao("Anúncio e contato direto");
+  const { anuncio: a, direto: d } = r.origem;
+  f.tabela(["", "Anúncio", "Direto"], [["Conversas comerciais", String(a.conversas), String(d.conversas)], ["Viraram agendamento", String(a.agendaram), String(d.agendaram)], ["Taxa", porcentagem(a.taxa), porcentagem(d.taxa)], ["Primeira resposta", duracao(a.resposta), duracao(d.resposta)]], [2, 1, 1]);
   f.secao("Plano de ação");
-  for (const p of proximosPassos(r, c.janela_min)) f.texto(`${p.titulo}. ${p.texto}`);
+  f.tabela(["Ação", "Medida", "Antes", "Agora", "Meta"], planoMedido(r).map((p) => [p.titulo, p.medida, porcentagem(p.antes), porcentagem(p.agora), porcentagem(p.meta)]), [2.6, 2.2, 0.8, 0.8, 0.8]);
   return arquivo(await f.fechar(), `relatorio-${chave}.pdf`, "application/pdf");
 }
 

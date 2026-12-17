@@ -12,7 +12,7 @@ import { tentarLeitura } from "@/acoes/clinica";
 import { sql } from "@/lib/banco.ts";
 import { temMesGratis } from "@/lib/cobranca.ts";
 import { faixa, preco, valorCurto } from "@/lib/dinheiro.ts";
-import { MINIMO_COMERCIAIS } from "@/lib/motor.ts";
+import { MINIMO_COMERCIAIS, ehCirurgia, porPotencial, valorDoPaciente } from "@/lib/motor.ts";
 import { nomeDoNumero } from "@/lib/nomes.ts";
 import { acoes, filtrar, filtroDa, lerDiagnostico, quemRetomar, resumir, type Diagnostico, type Filtro } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
@@ -74,11 +74,18 @@ async function Lendo({ d }: { d: Diagnostico }) {
 async function Gratis({ c, d, filtro }: { c: Clinica; d: ComRetrato; filtro: Filtro }) {
   const numerosDaClinica = await lerNumeros(c.id);
   const deAnuncio = d.retrato!.filter((ep) => ep.anuncio).length;
-  const r = resumir(filtrar(d.retrato!, filtro), c, await lerServicos(c.id), d.ate);
+  const servicos = await lerServicos(c.id);
+  const r = resumir(filtrar(d.retrato!, filtro), c, servicos, d.ate);
   const n = r.parados.length;
+  const ordem = new Map(d.retrato!.map((ep, i) => [ep.id, i + 1]));
+  // Só o pedido, a temperatura e o valor saem antes da compra; nome, telefone e mensagem ficam no completo.
+  const abertos = r.parados
+    .map((ep) => ({ id: ep.id, chance: ep.analise!.chance, valor: valorDoPaciente(ep.servico_id, servicos), ultima_em: ep.ultima_em, pedido: ep.analise!.pedido }))
+    .sort(porPotencial)
+    .slice(0, 3);
   const numeros: [string, string, string?][] = [
     [mil(r.conversas), "conversas"],
-    [mil(r.maisChance), "com mais chance de marcar", "#A0560E"],
+    [mil(r.quentes), "quentes, comece por eles", "#A0560E"],
     [duracao(r.resposta.fora), "de espera fora do horário, na mediana"],
     [mil(n), "pararam perto de marcar"],
   ];
@@ -93,7 +100,7 @@ async function Gratis({ c, d, filtro }: { c: Clinica; d: ComRetrato; filtro: Fil
       <div className="panel" style={{ display: "grid", gridTemplateColumns: "1.3fr repeat(4, 1fr)", gap: 24 }}>
         <div className="col" style={{ gap: 6 }}>
           <span style={{ fontSize: 36, fontWeight: 300, letterSpacing: -1.2, color: "#A0560E", whiteSpace: "nowrap" }}>{n ? faixa(r.valor.total) : "R$ 0"}</span>
-          <span className="mut" style={{ fontSize: 14, lineHeight: 1.4 }}>podem voltar com quem quase marcou</span>
+          <span className="mut" style={{ fontSize: 14, lineHeight: 1.4 }}>receita a recuperar</span>
         </div>
         {numeros.map(([valor, texto, color]) => (
           <div key={texto} className="col" style={{ gap: 6 }}>
@@ -114,45 +121,51 @@ async function Gratis({ c, d, filtro }: { c: Clinica; d: ComRetrato; filtro: Fil
           ))}
         </div>
       </div>
-      <div style={{ position: "relative", flex: 1, minHeight: 500, display: "flex", alignItems: "center", justifyContent: "center" }}>
-        <div className="panel col" style={{ position: "absolute", inset: 0, gap: 12, filter: "blur(6px)", opacity: 0.7, pointerEvents: "none", overflow: "hidden" }} aria-hidden="true">
-          <span className="h3">Quem retomar primeiro</span>
+      <div style={{ display: "grid", gridTemplateColumns: "1.45fr 1fr", gap: 16 }}>
+        <div className="panel col" style={{ gap: 12 }}>
+          <div className="col" style={{ gap: 4 }}>
+            <span className="h3">Quem retomar primeiro</span>
+            <span className="mut" style={{ fontSize: 14 }}>{abertos.length} {n > abertos.length ? `dos ${mil(n)}` : ""}, em ordem de potencial</span>
+          </div>
           <table className="tbl">
-            <thead><tr><th>Paciente</th><th>Chance</th><th>Pedido</th><th>Pode render</th></tr></thead>
+            <thead><tr><th>Paciente</th><th>Chance</th><th>Pedido</th><th style={{ textAlign: "right" }}>Pode render</th></tr></thead>
             <tbody>
-              {EXEMPLO.map(([quem, chance, pedido, valor]) => (
-                <tr key={quem}><td style={{ fontWeight: 500 }}>{quem}</td><td><Selo chance={chance} /></td><td>{pedido}</td><td>{valorCurto(valor)}</td></tr>
+              {abertos.map((p) => (
+                <tr key={p.id}><td style={{ fontWeight: 500 }}>Conversa {String(ordem.get(p.id)).padStart(2, "0")}</td><td><Selo chance={p.chance} /></td><td>{p.pedido}</td><td style={{ textAlign: "right" }}>{p.valor ? valorCurto(p.valor) : "-"}</td></tr>
               ))}
+              {n > abertos.length &&
+                [46, 38, 42].map((w) => (
+                  <tr key={w} aria-hidden="true">
+                    <td colSpan={3}><div className="col" style={{ gap: 8 }}><span style={{ display: "block", height: 10, width: `${w}%`, borderRadius: 5, background: "#ECECE8" }} /><span style={{ display: "block", height: 10, width: `${w + 22}%`, borderRadius: 5, background: "#F2F2EF" }} /></div></td>
+                    <td style={{ textAlign: "right", color: "#A9AAA6" }}><Icone nome="cadeado" tam={16} /></td>
+                  </tr>
+                ))}
             </tbody>
           </table>
+          <span className="mut" style={{ fontSize: 14, paddingTop: 4 }}>Nome, telefone e mensagem pronta de cada um ficam no diagnóstico completo.</span>
         </div>
-        <div className="col" style={{ position: "relative", width: 520, background: "#FFFFFF", borderRadius: 28, padding: 36, gap: 22, boxShadow: "0 24px 60px rgba(8,10,14,0.16)" }}>
+        <div className="quente col" style={{ gap: 20, padding: 32 }}>
           <Ilustra nome="lista" altura={110} />
-          <span style={{ fontSize: 15, color: "#A0560E" }}>No diagnóstico completo</span>
-          <h2 className="h2">{n > 1 ? `Veja os ${mil(n)} pacientes com mais chance de trazer receita` : "Veja os pacientes com mais chance de trazer receita"}</h2>
+          <h2 className="h2">{n > 1 ? `Libere os ${mil(n)}${r.quentes > 1 ? `, começando pelos ${mil(r.quentes)} mais quentes` : ""}` : "Libere a lista completa"}</h2>
           <div className="col" style={{ gap: 10, fontSize: 15 }}>
-            {["Últimos 30 dias, até 1.000 conversas", "Lista por chance de marcar, com a mensagem pronta", "Primeiro mês de acompanhamento grátis"].map((x) => (
+            {["Últimos 30 dias, até 1.000 conversas", "Nome, telefone e mensagem pronta de cada paciente", "Primeiro mês de acompanhamento grátis"].map((x) => (
               <span key={x} className="row" style={{ gap: 10 }}><Icone nome="check" tam={18} cor="#1E6B3E" />{x}</span>
             ))}
           </div>
+          <span style={{ flex: 1 }} />
+          <div className="row" style={{ gap: 8, alignItems: "baseline" }}>
+            <span style={{ fontSize: 44, fontWeight: 300, letterSpacing: -1.6 }}>{preco(PRECO.diagnostico)}</span>
+            <span className="mut" style={{ fontSize: 15 }}>uma vez</span>
+          </div>
           <div className="row" style={{ gap: 12 }}>
-            <Link href="/pagamento?produto=diagnostico" className="btn" style={{ flex: 1 }}>Liberar por {preco(PRECO.diagnostico)}</Link>
-            <Link href="/planos" className="btn2">Ver planos</Link>
+            <Link href="/pagamento?produto=diagnostico" className="btn" style={{ flex: 1 }}>Liberar o completo</Link>
+            <Link href="/planos" className="btn2" style={{ background: "#FFFFFF" }}>Ver planos</Link>
           </div>
         </div>
       </div>
     </Tela>
   );
 }
-
-/** Linhas inventadas atrás do desfoque. Os dados de verdade não chegam ao navegador antes da compra. */
-const EXEMPLO = [
-  ["Conversa 14", "alta", "Pterígio avançado", 2670],
-  ["Conversa 39", "alta", "Preço da consulta e da cirurgia", 4170],
-  ["Conversa 10", "alta", "Avaliação de pterígio", 2670],
-  ["Conversa 06", "media", "Consulta", 170],
-  ["Conversa 12", "media", "Pterígio", 2670],
-] as const;
 
 function BasePequena({ comerciais }: { comerciais: number }) {
   if (comerciais >= MINIMO_COMERCIAIS) return null;
@@ -199,18 +212,19 @@ async function Completo({ c, d, agora }: { c: Clinica; d: ComRetrato; agora: Dat
       <BasePequena comerciais={r.comerciais} />
       <div className="panel" style={{ display: "grid", gridTemplateColumns: "400px 1fr", gap: 48, alignItems: "center" }}>
         <div className="col" style={{ gap: 10 }}>
-          <span className="h3">Pode voltar com quem quase marcou</span>
+          <span className="h3">Receita a recuperar</span>
           <span style={{ fontSize: 48, lineHeight: 1, fontWeight: 300, letterSpacing: -1.8, color: "#A0560E", whiteSpace: "nowrap" }}>{n ? faixa(r.valor.total) : "R$ 0"}</span>
-          <span className="mut" style={{ fontSize: 14, lineHeight: 1.45 }}>{pacientes(n)}{r.maisChance > 0 && `, ${mil(r.maisChance)} com mais chance`}. A conta usa o preço de cada serviço e quantos costumam marcar.</span>
-          <Link href="/config/horario" className="btn3" style={{ height: 32, fontSize: 14, alignSelf: "flex-start", marginLeft: -4 }}>Ajustar preços</Link>
+          <span className="mut" style={{ fontSize: 14, lineHeight: 1.45 }}>{pacientes(n)}{r.quentes > 0 && `, ${mil(r.quentes)} ${r.quentes === 1 ? "quente" : "quentes"}`}. A conta usa o preço, quantos costumam marcar e quantas avaliações viram cirurgia.</span>
+          <Link href="/config/horario" className="btn3" style={{ height: 32, fontSize: 14, alignSelf: "flex-start", marginLeft: -4 }}>Ajustar preços e taxas</Link>
         </div>
         <div className="col">
-          <div className="rv hd"><span>Serviço</span><span>Pararam</span><span>Costumam marcar</span><span style={{ textAlign: "right" }}>Pode entrar</span></div>
+          <div className="rv hd"><span>Serviço</span><span>Pararam</span><span>Costumam marcar</span><span>Vira cirurgia</span><span style={{ textAlign: "right" }}>Pode entrar</span></div>
           {r.valor.linhas.map((l) => (
             <div key={l.servico.id} className="rv">
               <span>{l.servico.nome}</span>
               <span>{mil(l.parados)}</span>
               <span className="mut">{l.taxa.de} a {l.taxa.ate} em 10</span>
+              <span className="mut">{ehCirurgia(l.servico.nome) && l.servico.cirurgia ? `${l.servico.cirurgia} em 10` : "Não se aplica"}</span>
               <span style={{ textAlign: "right", whiteSpace: "nowrap" }}>{l.parados ? faixa(l.valor, true) : "R$ 0"}</span>
             </div>
           ))}
@@ -268,7 +282,7 @@ async function Completo({ c, d, agora }: { c: Clinica; d: ComRetrato; agora: Dat
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         <div className="panel col" style={{ gap: 20 }}>
           <div className="col" style={{ gap: 6 }}>
-            <span className="h3">Por que não marcaram</span>
+            <span className="h3">Por que ficaram sem agendamento</span>
             <span className="mut" style={{ fontSize: 14 }}>{n === 1 ? "1 paciente, lido nas conversas." : `${mil(n)} pacientes, lido nas conversas. Um paciente pode ter mais de um motivo.`}</span>
           </div>
           {r.motivos.map((m) => <Barra key={m.nome} nome={m.nome} valor={mil(m.n)} parte={m.n / maiorMotivo} cor="#D9634A" />)}
@@ -278,7 +292,7 @@ async function Completo({ c, d, agora }: { c: Clinica; d: ComRetrato; agora: Dat
           <div className="quente col" style={{ gap: 20, justifyContent: "space-between" }}>
             <div className="col" style={{ gap: 6 }}>
               <span style={{ fontSize: 22, letterSpacing: -0.5 }}>A lista já está na Recepção</span>
-              <span style={{ fontSize: 15, lineHeight: 1.5, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista por chance de marcar.</span>
+              <span style={{ fontSize: 15, lineHeight: 1.5, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista em ordem de potencial.</span>
             </div>
             <Link href="/recepcao" className="btn" style={{ alignSelf: "flex-start", background: "#FFFFFF", color: "#15171B" }}>Abrir a Recepção</Link>
           </div>
@@ -286,7 +300,7 @@ async function Completo({ c, d, agora }: { c: Clinica; d: ComRetrato; agora: Dat
           <div className="quente col" style={{ gap: 20, justifyContent: "space-between" }}>
             <div className="col" style={{ gap: 6 }}>
               <span style={{ fontSize: 22, letterSpacing: -0.5 }}>{mesGratis ? "Primeiro mês de acompanhamento grátis" : "Receba a lista sempre que pedir"}</span>
-              <span style={{ fontSize: 15, lineHeight: 1.5, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista por chance de marcar.</span>
+              <span style={{ fontSize: 15, lineHeight: 1.5, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista em ordem de potencial.</span>
             </div>
             <ComecarAcompanhamento mesGratis={mesGratis} cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} claro />
           </div>

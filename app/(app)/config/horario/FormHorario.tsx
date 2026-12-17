@@ -1,18 +1,23 @@
 "use client";
 import { useState, useTransition } from "react";
 import { salvarHorario } from "@/acoes/clinica";
-import { Horarios, type LinhaServico, Meta, Servicos, servicosPreenchidos } from "@/components/Horarios";
+import { Horarios, type LinhaServico, Meta, Servicos, comoServicos, servicosPreenchidos } from "@/components/Horarios";
+import { Icone } from "@/components/Icone";
+import { faixa } from "@/lib/dinheiro.ts";
+import { receitaARecuperar } from "@/lib/motor.ts";
 import { Salvar } from "@/components/Salvar";
 import type { Especiais, Horario, Servico } from "@/lib/motor.ts";
 
-type Props = { horario: Horario; especiais: Especiais; janela: number; servicos: Servico[]; datas: { chave: string; nome: string }[] };
+type Props = { horario: Horario; especiais: Especiais; janela: number; prazo: number; servicos: Servico[]; lista: { servico_id: string | null }[]; datas: { chave: string; nome: string }[] };
 const OPCOES = [["normal", "Normal"], ["ate12", "Até 12h"], ["fechado", "Fechado"]] as const;
 
 export function FormHorario(p: Props) {
   const [horario, setHorario] = useState(p.horario);
   const [especiais, setEspeciais] = useState(p.especiais);
   const [janela, setJanela] = useState(p.janela);
-  const [servicos, setServicos] = useState<LinhaServico[]>(() => p.servicos.map((s) => ({ id: s.id, chave: s.id, nome: s.nome, preco: s.preco ? s.preco.toLocaleString("pt-BR") : "", taxa: String(s.taxa) })));
+  const [prazo, setPrazo] = useState(p.prazo);
+  const [servicos, setServicos] = useState<LinhaServico[]>(() => p.servicos.map((s) => ({ id: s.id, chave: s.id, nome: s.nome, preco: s.preco ? s.preco.toLocaleString("pt-BR") : "", taxa: String(s.taxa), cirurgia: s.cirurgia ? String(s.cirurgia) : "" })));
+  const hoje = receitaARecuperar(p.lista, (i) => i.servico_id, comoServicos(servicos)).total;
   const [erro, setErro] = useState<string | null>(null);
   const [ok, setOk] = useState<string>();
   const [ocupado, comecar] = useTransition();
@@ -20,7 +25,7 @@ export function FormHorario(p: Props) {
     comecar(async () => {
       // Salvar confirma as datas de fim de ano: a que ficou sem escolha vale como dia normal.
       const conferidas = { ...Object.fromEntries(p.datas.map((d) => [d.chave, "normal"])), ...especiais };
-      const e = await salvarHorario({ horario, especiais: conferidas, janela, servicos: servicosPreenchidos(servicos) });
+      const e = await salvarHorario({ horario, especiais: conferidas, janela, prazo, servicos: servicosPreenchidos(servicos) });
       setErro(e);
       if (!e) setOk(String(Date.now()));
     });
@@ -50,16 +55,35 @@ export function FormHorario(p: Props) {
             </div>
           </div>
           <div className="col" style={{ gap: 14 }}>
-            <span className="h3">Meta de resposta</span>
+            <span className="h3">Prazos</span>
             <Meta valor={janela} mudar={setJanela} />
+            <label className="field">
+              <span className="lbl">Retorno de quem parou</span>
+              <div className="in">
+                <select value={prazo} onChange={(e) => setPrazo(Number(e.target.value))}>
+                  {[1, 2, 3, 5].map((d) => <option key={d} value={d}>{d === 1 ? "Em até 1 dia útil" : `Em até ${d} dias úteis`}</option>)}
+                </select>
+                <Icone nome="abaixo" tam={18} cor="#6B6F77" />
+              </div>
+            </label>
           </div>
         </div>
         <div className="col" style={{ gap: 14, gridColumn: "1 / -1" }}>
           <div className="col" style={{ gap: 4 }}>
-            <span className="h3">Serviços, preços e quantos marcam</span>
-            <span className="mut" style={{ fontSize: 14 }}>A conta do que pode voltar usa o preço e quantos marcam a cada 10 que perguntam. Começa na média do mercado.</span>
+            <span className="h3">Serviços, preços e conversão</span>
+            <span className="mut" style={{ fontSize: 14 }}>Começa com valores de referência. Troque pelos da sua clínica.</span>
           </div>
-          <Servicos valor={servicos} mudar={setServicos} />
+          <Servicos
+            valor={servicos}
+            mudar={setServicos}
+            rodape={
+              p.lista.length > 0 && (
+                <div className="row" style={{ gap: 16, padding: "14px 18px", borderRadius: 16, background: "#FBF3E7" }}>
+                  <span style={{ fontSize: 15 }}>Com estes dados, a lista de hoje vale <b style={{ fontWeight: 500 }}>{faixa(hoje)}</b>.</span>
+                </div>
+              )
+            }
+          />
         </div>
       </div>
       <Salvar ok={ok} erro={erro} ocupado={ocupado} aoClicar={salvar} />

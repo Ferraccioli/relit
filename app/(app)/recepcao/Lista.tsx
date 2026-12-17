@@ -5,17 +5,18 @@ import { type Analise, BotaoAnalisar, UltimaAnalise } from "@/components/Analisa
 import { FiltroNumero } from "@/components/FiltroNumero";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
-import { CHANCES, Selo } from "@/components/Partes";
+import { Selo } from "@/components/Partes";
+import type { Nivel } from "@/lib/motor.ts";
 import { Topo } from "@/components/Topo";
 import type { ItemDaLista } from "@/lib/painel.ts";
 
-type Item = Pick<ItemDaLista, "id" | "chance" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem" | "nota"> & { valor: string; lido: boolean; numero: string; contato: string; espera: string; ultimaDe: string; ultimaEm: string };
-type Aba = "todos" | Item["chance"];
-type Props = { itens: Item[]; dia: string; numeros: { id: string; nome: string }[]; analise: Analise; primeiro: string | null };
+type Item = Pick<ItemDaLista, "id" | "chance" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem" | "nota"> & { nivel: Nivel; valor: string; conta?: string; lido: boolean; numero: string; contato: string; prazo: string; vencido: boolean; ultimaDe: string; ultimaEm: string };
+type Aba = "todos" | Nivel;
+type Props = { itens: Item[]; dia: string; diaSo: string; numeros: { id: string; nome: string }[]; analise: Analise; primeiro: string | null; faixa?: React.ReactNode };
 
-const ABAS = Object.entries({ todos: "Todos", ...CHANCES }) as [Aba, string][];
+const ABAS: [Aba, string][] = [["todos", "Todos"], ["alto", "Alto potencial"], ["medio", "Médio"], ["baixo", "Baixo"]];
 
-export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
+export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: Props) {
   const [aba, setAba] = useState<Aba>("todos");
   const [numero, setNumero] = useState("");
   const [escolhido, setEscolhido] = useState<string | null>(primeiro);
@@ -28,7 +29,7 @@ export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
   const todos = itens.filter((i) => !numero || i.numero === numero).map((i) => ({ ...i, estado: mudados[i.id] ?? i.estado }));
   const pendentes = todos.filter((i) => i.estado === "aberto");
   const feitos = todos.filter((i) => i.estado !== "aberto");
-  const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.chance === aba);
+  const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.nivel === aba);
   const atual = naAba.find((i) => i.id === escolhido) ?? naAba[0];
   const texto = atual ? (textos[atual.id] ?? atual.mensagem) : "";
   const zerada = !pendentes.length;
@@ -64,16 +65,17 @@ export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
     <main className="miolo col alto" style={{ position: "relative" }}>
       <Topo
         titulo={zerada ? "Recepção" : pendentes.length === 1 ? "1 paciente para retomar hoje" : `${pendentes.length} pacientes para retomar hoje`}
-        sub={dia}
+        sub={zerada ? diaSo : dia}
         lado={<><UltimaAnalise {...analise} /><BotaoAnalisar {...analise} className="btn2" estilo={{ height: 44, fontSize: 14 }} /></>}
       />
+      {faixa}
       {!zerada && (
         <div className="row" style={{ justifyContent: "space-between", gap: 16 }}>
           <div className="tabs" role="tablist">
             {ABAS.map(([chave, nome]) => (
               <button key={chave} type="button" role="tab" aria-selected={aba === chave} className={aba === chave ? "on" : ""} onClick={() => (setAba(chave), setEscolhido(null), setUltimo(null))}>
                 {nome}
-                <span className="n">{chave === "todos" ? pendentes.length : pendentes.filter((i) => i.chance === chave).length}</span>
+                <span className="n">{chave === "todos" ? pendentes.length : pendentes.filter((i) => i.nivel === chave).length}</span>
               </button>
             ))}
           </div>
@@ -94,7 +96,10 @@ export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
                     </span>
                     <Selo chance={i.chance}>{i.valor && ` · ${i.valor}`}</Selo>
                   </span>
-                  <span style={{ fontSize: 14, lineHeight: 1.4, color: "#55595F" }}>{i.motivo}</span>
+                  <span className="top" style={{ alignItems: "flex-start" }}>
+                    <span style={{ fontSize: 14, lineHeight: 1.4, color: "#55595F" }}>{i.motivo}</span>
+                    <Prazo {...i} />
+                  </span>
                 </button>
               );
             })}
@@ -120,8 +125,8 @@ export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
                     <span className="mut" style={{ fontSize: 15 }}>{atual.contato}</span>
                   </div>
                   <div className="row" style={{ gap: 10 }}>
-                    <Selo chance={atual.chance}>{atual.valor && ` · pode render ${atual.valor}`}</Selo>
-                    <span className="mut" style={{ fontSize: 14 }}>Esperando {atual.espera}</span>
+                    <Selo chance={atual.chance} conta={atual.conta}>{atual.valor && ` · pode render ${atual.valor}`}</Selo>
+                    <span className="mut" style={{ fontSize: 14 }}>Prazo de retorno: <Prazo {...atual} tam={14} /></span>
                   </div>
                   <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>{atual.motivo}</span>
                 </div>
@@ -176,6 +181,8 @@ export function Lista({ itens, dia, numeros, analise, primeiro }: Props) {
     </main>
   );
 }
+
+const Prazo = ({ prazo, vencido, tam = 13 }: { prazo: string; vencido: boolean; tam?: number }) => <span style={{ fontSize: tam, whiteSpace: "nowrap", color: vencido ? "#B3261E" : "#6B6F77" }}>{prazo}</span>;
 
 /** Nota da mensagem pronta. O que a recepção escreve ensina as próximas. */
 function Serve({ id, nota: inicial }: { id: string; nota: Item["nota"] }) {

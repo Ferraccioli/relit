@@ -5,5 +5,6 @@ import { Avisos } from "./Avisos";
 export const metadata: Metadata = { title: "Avisos" };
 
 export default async function PaginaAvisos() {
-  return <Avisos inicial={(await prepararGestao()).clinica.avisos} />;
+  const { clinica } = await prepararGestao();
+  return <Avisos inicial={clinica.avisos} lembrete={clinica.lembrete} />;
 }

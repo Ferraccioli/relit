@@ -1,4 +1,4 @@
-import type { Chance, Horario } from "@/lib/motor.ts";
+import { type Chance, type Horario, TEMPERATURA } from "@/lib/motor.ts";
 
 /** Barra de proporção com rótulo e valor em cima. */
 export function Barra({ nome, valor, parte, cor, apoio, forte }: { nome: string; valor: string; parte: number; cor?: string; apoio?: string; forte?: boolean }) {
@@ -58,15 +58,12 @@ export function Legenda({ agendou, nao, conversando }: { agendou: number; nao: n
   );
 }
 
-/** Os três níveis de chance, na ordem de retomada. */
-export const CHANCES = { alta: "Mais chance", media: "Média", baixa: "Menos chance" } as const;
-
-/** Selo de chance, com o valor ao lado quando couber. */
-export const Selo = ({ chance, children }: { chance: Chance; children?: React.ReactNode }) => <span className={`selo ${chance}`}>{CHANCES[chance]}{children}</span>;
+/** Selo da temperatura do paciente, com o valor ao lado quando couber. `conta` vira a dica. */
+export const Selo = ({ chance, conta, children }: { chance: Chance; conta?: string; children?: React.ReactNode }) => <span className={`selo ${chance}`} title={conta}>{TEMPERATURA[chance]}{children}</span>;
 
 /** Conta por trás da faixa de valor, para a dica do número. */
-export const contaDoValor = (linhas: { servico: { nome: string; preco: number }; parados: number; taxa: { de: number; ate: number } }[]) =>
-  linhas.map((l) => `${l.parados} de ${l.servico.nome.toLowerCase()}: marcam ${l.taxa.de} a ${l.taxa.ate} em 10, a R$ ${l.servico.preco.toLocaleString("pt-BR")}`).join(". ");
+export const contaDoValor = (linhas: { servico: { nome: string; preco: number }; parados: number; taxa: { de: number; ate: number }; vale: number }[]) =>
+  linhas.map((l) => `${l.parados} de ${l.servico.nome.toLowerCase()}: marcam ${l.taxa.de} a ${l.taxa.ate} em 10, ${l.vale === l.servico.preco ? "a" : "valem"} R$ ${Math.round(l.vale).toLocaleString("pt-BR")}`).join(". ");
 
 const DIAS = [[1, "Seg"], [2, "Ter"], [3, "Qua"], [4, "Qui"], [5, "Sex"], [6, "Sáb"], [0, "Dom"]] as const;
 const HORAS = Array.from({ length: 16 }, (_, i) => i + 7);

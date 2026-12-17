@@ -1,4 +1,5 @@
 "use server";
+import { cookies } from "next/headers";
 import { randomInt, randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -8,7 +9,7 @@ import { json, sql } from "@/lib/banco.ts";
 import { enviar, origem } from "@/lib/correio.ts";
 import { type ConversaEnviada, numeroDeArquivo, receberArquivo } from "@/lib/entrada.ts";
 import { servicosIniciais } from "@/lib/especialidades.ts";
-import { HORARIO_PADRAO, taxaPadrao } from "@/lib/motor.ts";
+import { HORARIO_PADRAO, cirurgiaPadrao, ehCirurgia, taxaPadrao } from "@/lib/motor.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { novoToken, resumo } from "@/lib/senha.ts";
 import { agenciaDa } from "@/lib/agencia.ts";
@@ -19,7 +20,13 @@ import type { Retorno } from "./conta.ts";
 const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
 const Faixa = z.object({ ligado: z.boolean(), abre: Hora, fecha: Hora }).refine((f) => !f.ligado || f.abre < f.fecha);
 const Horario = z.array(Faixa).length(7);
-const Servicos = z.array(z.object({ id: z.uuid().optional(), nome: z.string().trim().min(1).max(80), preco: z.number().int().min(1).max(9_999_999), taxa: z.number().int().min(1).max(10) })).min(1).max(30);
+const Servicos = z
+  .array(z.object({ id: z.uuid().optional(), nome: z.string().trim().min(1).max(80), preco: z.number().int().min(1).max(9_999_999), taxa: z.number().int().min(1).max(10), cirurgia: z.number().int().min(1).max(10).nullable() }))
+  .min(1)
+  .max(30)
+  // A segunda taxa só existe na cirurgia.
+  .transform((l) => l.map((s) => ({ ...s, cirurgia: ehCirurgia(s.nome) ? s.cirurgia : null })))
+  .refine((l) => l.every((s) => !ehCirurgia(s.nome) || s.cirurgia !== null));
 const Sobre = z.object({ nome: z.string().trim().min(1).max(80), cnpj: z.string().trim().max(20), especialidade: z.string().trim().min(1).max(60) });
 
 async function gestao(): Promise<Acesso> {
@@ -33,8 +40,8 @@ async function gravarServicos(clinicaId: string, servicos: z.infer<typeof Servic
     const ids = servicos.flatMap((s) => (s.id ? [s.id] : []));
     await t`delete from servicos where clinica_id = ${clinicaId} and id <> all(${ids}::uuid[])`;
     for (const [ordem, s] of servicos.entries()) {
-      if (s.id) await t`update servicos set nome = ${s.nome}, preco = ${s.preco}, taxa = ${s.taxa}, ordem = ${ordem} where id = ${s.id} and clinica_id = ${clinicaId}`;
-      else await t`insert into servicos (clinica_id, nome, preco, taxa, ordem) values (${clinicaId}, ${s.nome}, ${s.preco}, ${s.taxa}, ${ordem})`;
+      if (s.id) await t`update servicos set nome = ${s.nome}, preco = ${s.preco}, taxa = ${s.taxa}, cirurgia = ${s.cirurgia}, ordem = ${ordem} where id = ${s.id} and clinica_id = ${clinicaId}`;
+      else await t`insert into servicos (clinica_id, nome, preco, taxa, cirurgia, ordem) values (${clinicaId}, ${s.nome}, ${s.preco}, ${s.taxa}, ${s.cirurgia}, ${ordem})`;
     }
   });
 }
@@ -53,9 +60,14 @@ export async function salvarPasso(passo: 0 | 1, dados: unknown): Promise<string 
       const [c] = await sql<{ id: string }[]>`insert into clinicas ${sql({ ...d.data, telefone: u.celular, horario: json(HORARIO_PADRAO), passo: 1 })} returning id`;
       await sql`insert into membros (clinica_id, usuario_id, papel) values (${c.id}, ${u.id}, 'gestao')`;
       clinicaId = c.id;
+      // Veio pelo convite de uma agência: ela passa a ver os números. A clínica desliga em Equipe quando quiser.
+      const jarra = await cookies();
+      const agencia = jarra.get("relit_agencia")?.value;
+      if (agencia && /^[0-9a-f-]{36}$/.test(agencia)) await sql`update clinicas set agencia_id = a.id, agencia_ativa = true from agencias a where a.id = ${agencia} and clinicas.id = ${c.id}`;
+      jarra.delete("relit_agencia");
     }
     const [tem] = await sql`select 1 from servicos where clinica_id = ${clinicaId} limit 1`;
-    if (!tem || m?.especialidade !== d.data.especialidade) await gravarServicos(clinicaId, servicosIniciais(d.data.especialidade).map((s) => ({ ...s, taxa: taxaPadrao(s.nome) })));
+    if (!tem || m?.especialidade !== d.data.especialidade) await gravarServicos(clinicaId, servicosIniciais(d.data.especialidade).map((s) => ({ ...s, taxa: taxaPadrao(s.nome), cirurgia: cirurgiaPadrao(s.nome) })));
     return null;
   }
   if (!m) return "Comece pelos dados da clínica.";
@@ -172,9 +184,9 @@ export async function apagarClinica() {
 
 export async function salvarHorario(dados: unknown): Promise<string | null> {
   const { clinica } = await gestao();
-  const d = z.object({ horario: Horario, especiais: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.enum(["normal", "ate12", "fechado"])), janela: z.number().int().min(5).max(240), servicos: Servicos }).safeParse(dados);
-  if (!d.success) return d.error.issues.some((i) => i.path[0] === "servicos") ? "Coloque nome, preço e quantos marcam em cada serviço." : "Confira os horários: a hora de fechar vem depois da de abrir.";
-  await sql`update clinicas set horario = ${json(d.data.horario)}, especiais = ${json(d.data.especiais)}, janela_min = ${d.data.janela} where id = ${clinica.id}`;
+  const d = z.object({ horario: Horario, especiais: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.enum(["normal", "ate12", "fechado"])), janela: z.number().int().min(5).max(240), prazo: z.number().int().min(1).max(10), servicos: Servicos }).safeParse(dados);
+  if (!d.success) return d.error.issues.some((i) => i.path[0] === "servicos") ? "Coloque nome, preço e quantos marcam em cada serviço. Na cirurgia, também quantas avaliações viram cirurgia." : "Confira os horários: a hora de fechar vem depois da de abrir.";
+  await sql`update clinicas set horario = ${json(d.data.horario)}, especiais = ${json(d.data.especiais)}, janela_min = ${d.data.janela}, prazo_dias = ${d.data.prazo} where id = ${clinica.id}`;
   await gravarServicos(clinica.id, d.data.servicos);
   revalidatePath("/", "layout");
   return null;
@@ -185,6 +197,16 @@ export async function salvarAviso(tipo: TipoAviso, canal: "email" | "tela", liga
   if (!(tipo in clinica.avisos) || !["email", "tela"].includes(canal)) return;
   await sql`update clinicas set avisos = jsonb_set(avisos, ${[tipo, canal]}, ${json(!!ligado)}) where id = ${clinica.id}`;
   revalidatePath("/config/avisos");
+}
+
+const Lembrete = z.object({ ligado: z.boolean(), dias: z.number().int().min(1).max(10), conversas: z.number().int().min(1).max(500), para: z.enum(["todos", "gestao", "recepcao"]) });
+
+export async function salvarLembrete(dados: unknown) {
+  const { clinica } = await gestao();
+  const d = Lembrete.safeParse(dados);
+  if (!d.success) return;
+  await sql`update clinicas set lembrete = ${json(d.data)} where id = ${clinica.id}`;
+  revalidatePath("/", "layout");
 }
 
 const Papel = z.enum(["gestao", "recepcao"]);

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -6,13 +7,15 @@ import { Enviar } from "@/components/Enviar";
 import { Filtros } from "@/components/Filtros";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
-import { Barra, Colunas, Legenda, contaDoValor } from "@/components/Partes";
+import { Barra, Colunas, Legenda } from "@/components/Partes";
+import { ehCirurgia } from "@/lib/motor.ts";
+import { Conta, Responsavel, Roteiros } from "./Partes";
 import { Pausada } from "@/components/Pausada";
 import { Tela } from "@/components/Tela";
 import { agenciaDa } from "@/lib/agencia.ts";
-import { faixa, valorCurto } from "@/lib/dinheiro.ts";
+import { faixa, preco, valorCurto } from "@/lib/dinheiro.ts";
 import { nomeDoNumero } from "@/lib/nomes.ts";
-import { filtroDa, mesesComRelatorio, proximosPassos, relatorioDoMes } from "@/lib/painel.ts";
+import { type Relatorio, filtroDa, mesesComRelatorio, planoMedido, porcentagem, relatorioDoMes, responsaveisDo, roteiros } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { lerNumeros, lerServicos } from "@/lib/sincronia.ts";
 import { chaveDia, diaDoMes, duracao, inicioDoMes, nomeDoMes } from "@/lib/tempo.ts";
@@ -36,11 +39,14 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
 
   const q = new URLSearchParams(Object.entries(await searchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   const mes = meses.find((m) => chaveDia(m).slice(0, 7) === q.get("mes")) ?? meses[0];
-  const [r, numeros, agencia] = await Promise.all([relatorioDoMes(c, await lerServicos(c.id), mes, agora, filtroDa(q)), lerNumeros(c.id), agenciaDa(c)]);
+  const servicos = await lerServicos(c.id);
+  const [r, numeros, agencia, quem] = await Promise.all([relatorioDoMes(c, servicos, mes, agora, filtroDa(q)), lerNumeros(c.id), agenciaDa(c), responsaveisDo(c.id)]);
   const chave = chaveDia(mes).slice(0, 7);
   const noPdf = new URLSearchParams([...q].filter(([k]) => k !== "mes"));
   const agendaram = r.desfechos.agendou;
-  const maiorRazao = r.razoes[0]?.n ?? 1;
+  const naoMarcaram = r.causas.reduce((t, x) => t + x.n, 0);
+  const maiorCausa = r.causas[0]?.n ?? 1;
+  const plano = planoMedido(r);
   const cartoes = [
     ["Conversas retomadas", mil(r.desfechos.total), `${agendaram === 1 ? "1 marcou" : `${mil(agendaram)} marcaram`}${r.voltou ? `, ${valorCurto(r.voltou)} na agenda` : ""}`, "Conta quando a recepção copia a mensagem ou abre no WhatsApp"],
     ["Viraram agendamento", r.emDez === null ? "-" : `${r.emDez} em 10`, `das ${mil(r.conversas)} conversas novas${r.emDezAntes === null ? "" : `. ${r.emDezAntes === 1 ? "Era" : "Eram"} ${r.emDezAntes} em 10 em ${nomeDoMes(inicioDoMes(mes, -1))}`}`, `${mil(r.agendaram)} de ${mil(r.conversas)} conversas`],
@@ -64,10 +70,13 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
     >
       <div style={{ display: "grid", gridTemplateColumns: "1.7fr 1fr 1fr 1fr", gap: 16 }}>
         <div className="quente col" style={{ gap: 28, justifyContent: "space-between" }}>
-          <span style={{ fontSize: 15, color: "#6A4210" }}>Pode voltar com quem quase marcou</span>
+          <span style={{ fontSize: 15, color: "#6A4210" }}>Receita a recuperar</span>
           <div className="col" style={{ gap: 8 }}>
-            <span style={{ fontSize: 56, lineHeight: 1, fontWeight: 300, letterSpacing: -2, whiteSpace: "nowrap" }} title={contaDoValor(r.valor.linhas)}>{r.parados ? faixa(r.valor.total) : "R$ 0"}</span>
-            <span style={{ fontSize: 14, color: "#6A4210" }}>{r.parados === 1 ? "1 paciente parou e ainda não marcou" : `${mil(r.parados)} pacientes pararam e ainda não marcaram`}</span>
+            <span style={{ fontSize: 56, lineHeight: 1, fontWeight: 300, letterSpacing: -2, whiteSpace: "nowrap" }}>{r.parados ? faixa(r.valor.total) : "R$ 0"}</span>
+            <span style={{ fontSize: 14, color: "#6A4210" }}>
+              {r.parados === 1 ? "1 paciente parou e ainda não marcou" : `${mil(r.parados)} pacientes pararam e ainda não marcaram`}
+              {r.valor.linhas.length > 0 && <>. <Conta linhas={r.valor.linhas.map((l) => ({ nome: l.servico.nome, parados: mil(l.parados), taxa: `${l.taxa.de} a ${l.taxa.ate} em 10`, cirurgia: ehCirurgia(l.servico.nome) && l.servico.cirurgia ? `${l.servico.cirurgia} em 10` : "Não se aplica", vale: preco(Math.round(l.vale)), valor: faixa(l.valor) }))} /></>}
+            </span>
           </div>
         </div>
         {cartoes.map(([nome, valor, texto, dica]) => (
@@ -88,30 +97,126 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
           </div>
           <Colunas semana altura={250} fatias={r.semanas.map((s) => ({ ...s, titulo: `Dias ${s.rotulo}` }))} />
         </div>
-        <div className="panel col" style={{ gap: 18 }}>
+        <div className="panel col" style={{ gap: 16 }}>
           <div className="col" style={{ gap: 4 }}>
-            <span className="h3">Por que não marcaram</span>
-            {r.desfechos.nao > 0 && <span className="mut" style={{ fontSize: 14 }}>{r.desfechos.nao === 1 ? "1 paciente, lido" : `${mil(r.desfechos.nao)} pacientes, lido`} nas conversas</span>}
+            <span className="h3">Por que ficaram sem agendamento</span>
+            {naoMarcaram > 0 && <span className="mut" style={{ fontSize: 14 }}>{naoMarcaram === 1 ? "1 paciente, lido" : `${mil(naoMarcaram)} pacientes, lido`} nas conversas</span>}
           </div>
-          {r.razoes.map((x) => <Barra key={x.nome} nome={x.nome} valor={mil(x.n)} parte={x.n / maiorRazao} cor="#D9634A" />)}
-          {!r.razoes.length && <Sem texto="Ninguém deixou de marcar no mês" />}
+          {r.causas.map((x) => <Barra key={x.nome} nome={x.nome} valor={mil(x.n)} parte={x.n / maiorCausa} cor="#D9634A" />)}
+          {!r.causas.length && <Sem texto="Ninguém deixou de marcar no mês" />}
         </div>
       </div>
-      <div className="panel col" style={{ gap: 18 }}>
-        <div className="col" style={{ gap: 4 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "1.3fr 1fr", gap: 16 }}>
+        <Funil linhas={r.funil} />
+        <Origem o={r.origem} />
+      </div>
+      <div className="panel col" style={{ gap: 6 }}>
+        <div className="row" style={{ justifyContent: "space-between", alignItems: "baseline", paddingBottom: 8 }}>
           <span className="h3">Plano de ação</span>
-          <span className="mut" style={{ fontSize: 14 }}>O que as conversas de {nomeDoMes(mes)} pedem, em ordem de impacto</span>
+          <span className="mut" style={{ fontSize: 14 }}>Medido nas próprias conversas</span>
         </div>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 16 }}>
-          {proximosPassos(r, c.janela_min).map((a) => (
-            <div key={a.titulo} className="col" style={{ gap: 8, padding: "22px 24px", borderRadius: 20, background: "#F7F7F5" }}>
-              <span style={{ fontSize: 16, fontWeight: 500, lineHeight: 1.35 }}>{a.titulo}</span>
+        {plano.map((a) => (
+          <div key={a.chave} className="row" style={{ gap: 32, padding: "20px 0", borderTop: "1px solid #ECECE8", alignItems: "flex-start" }}>
+            <div className="col" style={{ gap: 4, flex: 1.2 }}>
+              <span style={{ fontSize: 16, fontWeight: 500 }}>{a.titulo}</span>
               <span className="sub" style={{ fontSize: 14, lineHeight: 1.5 }}>{a.texto}</span>
+              <span className="mut" style={{ fontSize: 13 }}>
+                {naoMarcaram > 0 ? `Ataca ${mil(a.casos)} dos ${mil(naoMarcaram)} casos. ` : ""}
+                <Responsavel acao={a.chave} equipe={quem.equipe} atual={quem.escolhidos[a.chave] ?? null} />
+              </span>
             </div>
-          ))}
-        </div>
+            <div className="mt" style={{ flex: 1 }}>
+              <span className="mut" style={{ fontSize: 13 }}>{a.medida}</span>
+              <div className="tr"><i style={{ width: `${Math.round((a.agora ?? 0) * 100)}%` }} /><b style={{ left: `${a.meta * 100}%` }} /></div>
+              <div className="row" style={{ justifyContent: "space-between", fontSize: 13 }}>
+                <span className="mut">Antes <b style={{ fontWeight: 500, color: "#15171B" }}>{porcentagem(a.antes)}</b></span>
+                <span className="mut">Agora <b style={{ fontWeight: 500, color: "#15171B" }}>{porcentagem(a.agora)}</b></span>
+                <span style={{ color: "#A0560E" }}>Meta <b style={{ fontWeight: 500 }}>{porcentagem(a.meta)}</b></span>
+              </div>
+            </div>
+          </div>
+        ))}
+        <Roteiros lista={roteiros(c, servicos)} />
       </div>
+      <Espera celulas={r.espera} dentro={r.resposta.dentro} />
     </Tela>
+  );
+}
+
+function Funil({ linhas }: { linhas: Relatorio["funil"] }) {
+  const topo = linhas[0][1] || 1;
+  const cores = ["#C9C8C2", "#A9AAA6", "#6B6F77", "#15171B"];
+  return (
+    <div className="panel col" style={{ gap: 16, justifyContent: "space-between" }}>
+      <span className="h3">Da primeira mensagem ao agendamento</span>
+      {linhas.map(([nome, n], i) => (
+        <div key={nome} className="fn"><span>{nome}</span><div className="b" style={{ width: `${Math.max(2, Math.round((n / topo) * 100))}%`, background: cores[i] }} /><span style={{ textAlign: "right" }}>{mil(n)}</span></div>
+      ))}
+      <span className="mut" style={{ fontSize: 13 }}>Agendamento combinado por telefone não aparece aqui.</span>
+    </div>
+  );
+}
+
+function Origem({ o }: { o: Relatorio["origem"] }) {
+  const { anuncio: a, direto: d } = o;
+  const frase =
+    a.taxa !== null && d.taxa !== null && a.taxa < d.taxa
+      ? a.resposta !== null && d.resposta !== null && a.resposta > d.resposta * 1.5
+        ? `Quem vem de anúncio espera ${a.resposta >= d.resposta * 1.8 ? "quase o dobro" : "mais"}. Vale corrigir a resposta antes de mexer na campanha.`
+        : "Quem vem de anúncio agenda menos. Vale olhar o que a campanha promete e o que a recepção responde."
+      : a.conversas
+        ? "Anúncio e contato direto agendam parecido."
+        : "Nenhuma conversa de anúncio no mês.";
+  return (
+    <div className="panel col" style={{ gap: 18 }}>
+      <span className="h3">Anúncio e contato direto</span>
+      <table className="tbl2">
+        <thead><tr><th></th><th>Anúncio</th><th>Direto</th></tr></thead>
+        <tbody>
+          <tr><td>Conversas comerciais</td><td>{mil(a.conversas)}</td><td>{mil(d.conversas)}</td></tr>
+          <tr><td>Viraram agendamento</td><td>{mil(a.agendaram)}</td><td>{mil(d.agendaram)}</td></tr>
+          <tr><td>Taxa</td><td><b style={{ fontWeight: 500 }}>{porcentagem(a.taxa)}</b></td><td><b style={{ fontWeight: 500 }}>{porcentagem(d.taxa)}</b></td></tr>
+          <tr><td>Primeira resposta</td><td>{duracao(a.resposta)}</td><td>{duracao(d.resposta)}</td></tr>
+        </tbody>
+      </table>
+      <span style={{ flex: 1 }} />
+      <span className="sub" style={{ fontSize: 14, lineHeight: 1.5 }}>{frase}</span>
+    </div>
+  );
+}
+
+const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
+const DIA_LONGO = ["na segunda", "na terça", "na quarta", "na quinta", "na sexta", "no sábado", "no domingo"];
+const FAIXA_LONGA: Record<string, string> = { "8h às 12h": "de manhã", "12h às 14h": "no almoço", "14h às 17h": "à tarde", "17h às 22h": "à noite", "22h às 8h": "de madrugada" };
+/** Cor da célula pela espera em minutos: claro até 30 min, escuro a partir de 12 h. */
+const tom = (m: number) => (m < 30 ? ["#FBF1E2", "#3A3D44"] : m < 120 ? ["#F5C98E", "#3A3D44"] : m < 720 ? ["#E0893A", "#FFFFFF"] : ["#8A4B0C", "#FFFFFF"]);
+
+function Espera({ celulas, dentro }: { celulas: Relatorio["espera"]; dentro: number | null }) {
+  let pior: { m: number; dia: number; faixa: string } | null = null;
+  for (const f of celulas) f.dias.forEach((m, dia) => { if (m !== null && (!pior || m > pior.m)) pior = { m, dia, faixa: f.nome }; });
+  const p = pior as { m: number; dia: number; faixa: string } | null;
+  return (
+    <div className="panel col" style={{ gap: 18 }}>
+      <div className="col" style={{ gap: 4 }}>
+        <span className="h3">{p ? `Quem escreve ${DIA_LONGO[p.dia]} ${FAIXA_LONGA[p.faixa]} espera ${duracao(p.m)}` : "Tempo até a primeira resposta"}</span>
+        <span className="mut" style={{ fontSize: 14 }}>Tempo até a primeira resposta, na mediana</span>
+      </div>
+      <div className="hm">
+        <span />
+        {DIAS.map((d) => <span key={d} className="h">{d}</span>)}
+        {celulas.map((f) => (
+          <Fragment key={f.nome}>
+            <span className="rl">{f.nome}</span>
+            {f.dias.map((m, i) => {
+              if (m === null) return <span key={i} className="c" style={{ background: "#F7F7F5", color: "#A9AAA6" }}>-</span>;
+              const [fundo, cor] = tom(m);
+              return <span key={i} className="c" style={{ background: fundo, color: cor }}>{duracao(m)}</span>;
+            })}
+          </Fragment>
+        ))}
+      </div>
+      <span className="mut" style={{ fontSize: 13 }}>Quanto mais escuro, maior a espera.{dentro !== null && ` No horário de atendimento, a mediana foi de ${duracao(dentro)}.`}</span>
+    </div>
   );
 }
 

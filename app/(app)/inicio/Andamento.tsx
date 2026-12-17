@@ -112,7 +112,7 @@ export function PreviaDoDiagnostico({ p, numero: n }: { p: Previa; numero: Numer
         {parte < 100 && <span className="chip warn">{parada ? `Parada em ${parte}%` : `Parcial · ${parte}% das conversas`}</span>}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr 1fr", gap: 24 }}>
-        <Numerao valor={p.valor ? faixa(p.valor) : "-"} texto="podem voltar, até agora" />
+        <Numerao valor={p.valor ? faixa(p.valor) : "-"} texto="de receita a recuperar, até agora" />
         <Numerao valor={p.parados === null ? "-" : mil(p.parados)} texto="com chance de marcar" />
         <Numerao valor={p.foraMin === null ? "-" : duracao(p.foraMin)} texto="de espera fora do horário" />
       </div>

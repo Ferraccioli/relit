@@ -5,8 +5,8 @@ import { Icone } from "./Icone";
 
 const PASSOS = [
   { titulo: "Conecte o WhatsApp", texto: "Crie a conta e leia o código do painel com o WhatsApp Business da recepção.", img: "conectar", alt: "Último passo do primeiro acesso: conectar o WhatsApp da clínica pelo código" },
-  { titulo: "O Relit lê o histórico", texto: "A prévia aparece enquanto ele lê. Avisamos na tela, com som, quando fica pronto.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia do que pode voltar" },
-  { titulo: "A recepção pede a análise", texto: "Quando quiser: quem tem mais chance de marcar e a mensagem pronta.", img: "recepcao-depois", alt: "Recepção no Relit depois de retomar a primeira paciente: faltam 7" },
+  { titulo: "O Relit lê o histórico", texto: "A prévia aparece enquanto ele lê. Avisamos na tela, com som, quando fica pronto.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia da receita a recuperar" },
+  { titulo: "A recepção pede a análise", texto: "Quando quiser: a lista em ordem de potencial e a mensagem pronta.", img: "recepcao-depois", alt: "Recepção no Relit depois de retomar a primeira paciente: faltam 7" },
 ];
 
 export function ComoFunciona() {

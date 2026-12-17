@@ -11,8 +11,8 @@ export const metadata: Metadata = { title: { absolute: "Relit: quem parou de ser
 
 const PLANOS = [
   { nome: "Diagnóstico grátis", preco: "R$ 0", quando: "uma vez", botao: "Fazer grátis", tem: ["As 100 conversas mais recentes", "Relatório de uma página", "Três ações para a semana"] },
-  { nome: "Diagnóstico completo", preco: preco(PRECO.diagnostico), quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem tem mais chance de marcar, com a mensagem", "Primeiro mês de acompanhamento grátis"] },
-  { nome: "Acompanhamento", preco: preco(PRECO.acompanhamento), quando: "por mês", botao: "Assinar", tem: ["Análise sempre que a recepção pedir", "Resumo toda segunda", "Relatório do mês para você e a agência"], destaque: true },
+  { nome: "Diagnóstico completo", preco: preco(PRECO.diagnostico), quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem retomar primeiro, com a mensagem", "Primeiro mês de acompanhamento grátis"] },
+  { nome: "Acompanhamento", preco: preco(PRECO.acompanhamento), quando: "por mês", botao: "Assinar", tem: ["Análise quando a recepção pedir, com lembrete", "Resumo toda segunda", "Relatório do mês para você e a agência"], destaque: true },
 ];
 const PAPEIS = [["balao", "Recepção", "A lista do dia"], ["grafico", "Gestão", "Tudo, e o plano"], ["cadeado", "Agência", "Só os números"]] as const;
 const menor = { fontSize: "clamp(34px,3.6vw,48px)" };

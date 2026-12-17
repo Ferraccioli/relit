@@ -20,7 +20,7 @@ export const metadata: Metadata = { title: "Planos" };
 export const maxDuration = 300;
 
 const mil = (n: number) => n.toLocaleString("pt-BR");
-const ACOMPANHAMENTO = ["Análise sempre que a recepção pedir", "Resumo toda segunda", "Relatório do mês para você e a agência", "1 número, 1.500 conversas por mês, últimos 30 dias"];
+const ACOMPANHAMENTO = ["Análise quando a recepção pedir, com lembrete", "Resumo toda segunda", "Relatório do mês para você e a agência", "1 número, 1.500 conversas por mês, últimos 30 dias"];
 
 export default async function Planos() {
   const { clinica: c, usuario, agora } = await prepararGestao();
@@ -73,7 +73,7 @@ export default async function Planos() {
         <div className="row" style={{ gap: 18, padding: "20px 28px", borderRadius: 24, background: "#FBF3E7" }}>
           <span style={{ fontSize: 36, fontWeight: 300, letterSpacing: -1.2, color: "#A0560E" }}>{mil(parados)}</span>
           <div className="col" style={{ gap: 2, flex: 1 }}>
-            <span style={{ fontSize: 16 }}>{parados === 1 ? "paciente parou" : "pacientes pararam"} perto de marcar{r.maisChance > 0 && `, ${mil(r.maisChance)} com mais chance`}</span>
+            <span style={{ fontSize: 16 }}>{parados === 1 ? "paciente parou" : "pacientes pararam"} perto de marcar{r.quentes > 0 && `, ${mil(r.quentes)} ${r.quentes === 1 ? "quente" : "quentes"}`}</span>
             <span className="mut" style={{ fontSize: 14 }}>No seu diagnóstico {comprou ? "completo" : "grátis"} de {dataCurta(d!.ate)}, em {mil(r.conversas)} conversas</span>
           </div>
           <Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14, background: "#FFFFFF" }}>Abrir {comprou ? "diagnóstico" : "relatório"}</Link>

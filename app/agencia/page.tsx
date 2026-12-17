@@ -7,7 +7,10 @@ import { Ilustra } from "@/components/Ilustra";
 import { Tela } from "@/components/Tela";
 import { acessoDaAgencia } from "@/lib/agencia.ts";
 import { faixa } from "@/lib/dinheiro.ts";
-import { clinicasDaAgencia } from "@/lib/painel.ts";
+import { assuntosDaAgencia, clinicasDaAgencia, porcentagem } from "@/lib/painel.ts";
+import { diasUteisDepois } from "@/lib/motor.ts";
+import { expediente } from "@/lib/sincronia.ts";
+import { Convidar } from "./Convidar";
 import { duracao, inicioDoMes, nomeDoMes, ultimaVez } from "@/lib/tempo.ts";
 
 export const metadata: Metadata = { title: "Clínicas" };
@@ -25,7 +28,19 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
   const agora = new Date();
   const anterior = (await searchParams).mes === "anterior";
   const mes = inicioDoMes(agora, anterior ? -1 : 0);
-  const linhas = await clinicasDaAgencia(agencia.id, mes, agora);
+  const linhas = (await clinicasDaAgencia(agencia.id, mes, agora)).map((l) => {
+    const o = l.r.origem;
+    return {
+      ...l,
+      alerta: {
+        anuncio: o.anuncio.taxa !== null && o.direto.taxa !== null && o.anuncio.taxa < o.direto.taxa / 2,
+        resposta: l.r.resposta.dentro !== null && l.r.resposta.dentro > 2 * l.c.janela_min,
+        analise: !l.c.analisada_em || diasUteisDepois(l.c.analisada_em, agora, expediente(l.c)) > l.c.lembrete.dias,
+      },
+    };
+  });
+  const assuntos = assuntosDaAgencia(linhas, agora);
+  const vermelho = (sim: boolean, senao?: React.CSSProperties) => (sim ? { color: "#B3261E", fontWeight: 500 } : senao);
   const soma = (f: (r: (typeof linhas)[number]["r"]) => number) => linhas.reduce((s, l) => s + f(l.r), 0);
   const total: [number, number] = [soma((r) => r.valor.total[0]), soma((r) => r.valor.total[1])];
   const marcam = media(linhas.map((l) => l.r.emDez));
@@ -33,7 +48,7 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
   const resposta = media(linhas.map((l) => l.r.resposta.dentro));
   const marcaram = soma((r) => r.desfechos.agendou);
   const cartoes = [
-    ["Pode voltar com quem quase marcou", total[1] ? faixa(total) : "R$ 0", linhas.length === 1 ? "em 1 clínica" : `somando as ${linhas.length} clínicas`],
+    ["Receita a recuperar", total[1] ? faixa(total) : "R$ 0", linhas.length === 1 ? "em 1 clínica" : `somando as ${linhas.length} clínicas`],
     ["Conversas retomadas", mil(soma((r) => r.desfechos.total)), marcaram === 1 ? "1 marcou" : `${mil(marcaram)} marcaram`],
     ["Viraram agendamento", emDez(marcam), `média das clínicas${marcavam === null ? "" : `. Era ${emDez(marcavam)} em ${nomeDoMes(inicioDoMes(mes, -1))}`}`],
     ["Resposta no horário", resposta === null ? "-" : duracao(resposta), "média das clínicas"],
@@ -68,11 +83,14 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
           titulo={`Suas clínicas em ${nomeDoMes(mes)}`}
           sub={linhas.length === 1 ? `1 clínica compartilha os números com a ${agencia.nome}` : `${linhas.length} clínicas compartilham os números com a ${agencia.nome}`}
           lado={
-            <nav className="origem" aria-label="Período">
-              {[false, true].map((antes) => (
-                <Link key={String(antes)} href={antes ? "/agencia?mes=anterior" : "/agencia"} className={antes === anterior ? "on" : ""} aria-current={antes === anterior || undefined}>{maiuscula(nomeDoMes(inicioDoMes(agora, antes ? -1 : 0)))}</Link>
-              ))}
-            </nav>
+            <>
+              <nav className="origem" aria-label="Período">
+                {[false, true].map((antes) => (
+                  <Link key={String(antes)} href={antes ? "/agencia?mes=anterior" : "/agencia"} className={antes === anterior ? "on" : ""} aria-current={antes === anterior || undefined}>{maiuscula(nomeDoMes(inicioDoMes(agora, antes ? -1 : 0)))}</Link>
+                ))}
+              </nav>
+              <Convidar caminho={`/convite-agencia/${agencia.id}`} />
+            </>
           }
         >
           {linhas.length ? (
@@ -94,9 +112,9 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
                   <span className="mut" style={{ fontSize: 14 }}>Ordem: quem tem mais a recuperar</span>
                 </div>
                 <div className="ag hd">
-                  {["Clínica", "Pode voltar", "Retomadas", "Marcaram", "Viraram agendamento", "Resposta no horário", "Última análise"].map((x) => <span key={x}>{x}</span>)}
+                  {["Clínica", "Receita a recuperar", "Retomadas", "Conversão do anúncio", "Conversão direta", "Resposta no horário", "Última análise"].map((x) => <span key={x}>{x}</span>)}
                 </div>
-                {linhas.map(({ c, r }) => (
+                {linhas.map(({ c, r, alerta }) => (
                   <div key={c.id} className="ag">
                     <div className="row" style={{ gap: 12, minWidth: 0 }}>
                       <Avatar nome={c.nome} foto={c.logo} de="neutro" tam={36} />
@@ -107,12 +125,25 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
                     </div>
                     <span style={{ color: "#A0560E" }}>{r.valor.total[1] ? faixa(r.valor.total) : "R$ 0"}</span>
                     <span>{mil(r.desfechos.total)}</span>
-                    <span>{mil(r.desfechos.agendou)}</span>
-                    <span className="row" style={{ gap: 8 }}>{emDez(r.emDez)}<Tendencia agora={r.emDez} antes={r.emDezAntes} /></span>
-                    <span>{r.resposta.dentro === null ? "-" : duracao(r.resposta.dentro)}</span>
-                    <span className="mut">{c.analisada_em ? ultimaVez(c.analisada_em, agora) : "nenhuma ainda"}</span>
+                    <span style={vermelho(alerta.anuncio)}>{porcentagem(r.origem.anuncio.taxa)}</span>
+                    <span>{porcentagem(r.origem.direto.taxa)}</span>
+                    <span style={vermelho(alerta.resposta)}>{r.resposta.dentro === null ? "-" : duracao(r.resposta.dentro)}</span>
+                    <span style={vermelho(alerta.analise, { color: "#6B6F77" })}>{c.analisada_em ? ultimaVez(c.analisada_em, agora) : "nenhuma ainda"}</span>
                   </div>
                 ))}
+              </div>
+              <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16 }}>
+                <div className="panel col" style={{ gap: 4 }}>
+                  <span className="h3" style={{ paddingBottom: 10 }}>Assuntos para as próximas reuniões</span>
+                  {assuntos.map((a) => (
+                    <div key={a.titulo} className="col" style={{ gap: 4, padding: "16px 0", borderTop: "1px solid #ECECE8" }}>
+                      <span style={{ fontSize: 16, fontWeight: 500 }}>{a.titulo}</span>
+                      <span className="sub" style={{ fontSize: 14, lineHeight: 1.5 }}>{a.texto}</span>
+                    </div>
+                  ))}
+                  {!assuntos.length && <span className="mut" style={{ fontSize: 15, padding: "16px 0", borderTop: "1px solid #ECECE8" }}>Nenhuma clínica pede atenção neste mês.</span>}
+                </div>
+                <Privacidade />
               </div>
             </>
           ) : (
@@ -124,15 +155,17 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
               </div>
             </div>
           )}
-          <span className="mut" style={{ fontSize: 14 }}>A agência vê só números. Conversas, nomes e telefones dos pacientes ficam com a clínica.</span>
         </Tela>
       </div>
     </div>
   );
 }
 
-function Tendencia({ agora, antes }: { agora: number | null; antes: number | null }) {
-  if (agora === null || antes === null) return null;
-  const [texto, color, background] = agora > antes ? ["subiu", "#1E6B3E", "#E6F2EA"] : agora < antes ? ["caiu", "#8A4B0C", "#FDEBD3"] : ["igual", "#3A3D44", "#F2F2EF"];
-  return <span style={{ display: "inline-flex", alignItems: "center", height: 24, padding: "0 8px", borderRadius: 999, fontSize: 12, color, background }}>{texto}</span>;
-}
+const Privacidade = () => (
+  <div className="col" style={{ borderRadius: 24, padding: 28, gap: 14, background: "#15171B", color: "#FFFFFF" }}>
+    <span style={{ color: "#FFC67A" }}><Icone nome="escudo" tam={28} /></span>
+    <span style={{ fontSize: 22, letterSpacing: -0.5 }}>A agência vê só números</span>
+    <span style={{ fontSize: 15, lineHeight: 1.5, color: "#C9C8C2" }}>Conversas, nomes e telefones dos pacientes ficam com a clínica, que pode desligar este acesso quando quiser.</span>
+    <span style={{ fontSize: 15, lineHeight: 1.5, color: "#C9C8C2" }}>Quem conecta o WhatsApp é sempre a clínica. Você envia o convite do diagnóstico grátis.</span>
+  </div>
+);

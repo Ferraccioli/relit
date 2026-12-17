@@ -2,7 +2,7 @@ import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { json, sql } from "./banco.ts";
 import { somarMeses } from "./cobranca.ts";
-import { type Episodio, HORARIO_PADRAO, expedienteDoDia, paradoSemMarcar, situacao, taxaPadrao, valorDoPaciente } from "./motor.ts";
+import { type Episodio, HORARIO_PADRAO, cirurgiaPadrao, expedienteDoDia, paradoSemMarcar, situacao, taxaPadrao, valorDoPaciente } from "./motor.ts";
 import { trabalhar } from "./rotina.ts";
 import { EPISODIOS, expediente, lerClinica, lerDesfechos, lerEpisodios, lerServicos } from "./sincronia.ts";
 import { DIA, MIN, inicioDoDia, inicioDoMes } from "./tempo.ts";
@@ -38,7 +38,7 @@ export async function montarDemonstracao(usuario: { id: string; email: string })
 }
 
 async function encher(clinicaId: string, conectou: Date, agora: Date, cartao: ReturnType<typeof json>) {
-  await sql`insert into servicos ${sql(SERVICOS.map(([nome, preco], ordem) => ({ clinica_id: clinicaId, nome, preco, taxa: taxaPadrao(nome), ordem })))}`;
+  await sql`insert into servicos ${sql(SERVICOS.map(([nome, preco], ordem) => ({ clinica_id: clinicaId, nome, preco, taxa: taxaPadrao(nome), cirurgia: cirurgiaPadrao(nome), ordem })))}`;
   await sql`
     insert into numeros ${sql({ clinica_id: clinicaId, telefone: "(98) 98100-2040", origem: "simulado", semente: `demo-${randomUUID()}`, conectado_em: conectou, aberto_em: new Date(agora.getTime() - 4 * DIA) })}`;
   await sql`
@@ -61,6 +61,11 @@ async function encher(clinicaId: string, conectou: Date, agora: Date, cartao: Re
   await lerDesfechos(await lerClinica(clinicaId), conectou, agora);
   await sql`update clinicas set analise_pedida_em = now() where id = ${clinicaId}`;
   await trabalhar(clinicaId, 0);
+  // Como se a recepção pedisse a análise todo dia: cada paciente entrou na lista no dia seguinte ao que parou, e o prazo de retorno conta dali.
+  // Um em cada três está na lista há mais tempo, para a demonstração ter prazo vencido.
+  await sql`
+    update itens i set entrou_em = least(i.entrou_em, date_trunc('day', e.ultima_em) + interval '1 day 11 hours' - case when abs(hashtext(i.id::text)) % 3 = 0 then interval '3 days' else interval '0' end)
+    from episodios e where e.id = i.episodio_id and i.clinica_id = ${clinicaId} and i.estado = 'aberto'`;
 }
 
 /** A análise normal só lê os últimos 31 dias; a demonstração precisa de todos. */
@@ -88,7 +93,7 @@ async function diagnosticosDaEpoca(clinicaId: string, conectou: Date) {
   }
 }
 
-/** Marca como retomado quem parou desde a conexão, no dia seguinte de atendimento. */
+/** Marca como retomado quem parou desde a conexão. No mês atual a recepção retoma mais rápido que no anterior, para o plano de ação ter o antes e o agora. */
 async function retomadasPassadas(clinicaId: string, conectou: Date, agora: Date) {
   const c = await lerClinica(clinicaId);
   const e = expediente(c);
@@ -98,11 +103,15 @@ async function retomadasPassadas(clinicaId: string, conectou: Date, agora: Date)
     if (!paradoSemMarcar(situacao(ep, agora, e, c.janela_min)) || !ep.analise!.mensagem) return [];
     let dia = inicioDoDia(ep.ultima_em, 2);
     while (!expedienteDoDia(dia, e)) dia = inicioDoDia(dia, 1);
+    const entrou = new Date(dia.getTime() + 8 * 60 * MIN);
+    const x = sorte(`d${ep.id}`);
+    const atraso = ep.ultima_em >= inicioDoMes(agora) ? (x < 0.6 ? 0 : x < 0.85 ? 1 : 2) : x < 0.3 ? 0 : x < 0.5 ? 1 : x < 0.75 ? 2 : 3;
+    for (let n = 0; n < atraso; n++) do dia = inicioDoDia(dia, 1); while (!expedienteDoDia(dia, e));
     const feito = new Date(dia.getTime() + (8.2 + sorte(`h${ep.id}`) * 3.5) * 60 * MIN);
     if (feito >= inicioDoDia(agora)) return [];
     return [{
       clinica_id: clinicaId, episodio_id: ep.id, mensagens: ep.mensagens, mensagem: ep.analise!.mensagem, chance: ep.analise!.chance, valor: valorDoPaciente(ep.servico_id, servicos),
-      entrou_em: new Date(dia.getTime() + 8 * 60 * MIN), visto_em: feito, estado: "mandado", feito_em: feito,
+      entrou_em: entrou, visto_em: feito, estado: "mandado", feito_em: feito,
     }];
   });
   for (let i = 0; i < itens.length; i += 200) await sql`insert into itens ${sql(itens.slice(i, i + 200))} on conflict do nothing`;

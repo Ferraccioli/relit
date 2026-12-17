@@ -73,6 +73,9 @@ export function quando(d: Date, agora: Date) {
   return `${dia}, ${p.hora}:${String(p.minuto % 60).padStart(2, "0")}`;
 }
 
+/** "quinta", "sábado" */
+export const semanaDe = (d: Date) => SEMANA[partes(d).semana].toLowerCase().replace("-feira", "");
+
 /** "qui, 17/12" */
 export const diaCurto = (d: Date) => `${CURTA[partes(d).semana]}, ${dataCurta(d)}`;
 

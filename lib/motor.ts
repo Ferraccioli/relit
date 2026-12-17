@@ -1,6 +1,6 @@
 import { DIA, MIN, inicioDoDia, chaveDia, partes } from "./tempo.ts";
 
-// Regras do diagnóstico: o que é uma conversa, quem parou, quanto tempo esperou e quanto pode voltar.
+// Regras do diagnóstico: o que é uma conversa, quem parou, quanto tempo esperou e quanta receita dá para recuperar.
 
 export type Faixa = { ligado: boolean; abre: string; fecha: string };
 /** Uma faixa por dia da semana, de domingo (0) a sábado (6). */
@@ -51,8 +51,8 @@ export type Episodio = {
   analise: Analise | null;
 };
 
-/** `taxa` é quantos marcam a cada 10 que perguntam. */
-export type Servico = { id: string; nome: string; preco: number; taxa: number };
+/** `taxa` é quantos marcam a cada 10 que perguntam; `cirurgia`, quantas avaliações viram cirurgia a cada 10, vazio fora de cirurgia. */
+export type Servico = { id: string; nome: string; preco: number; taxa: number; cirurgia: number | null };
 
 export const HORARIO_PADRAO: Horario = [
   { ligado: false, abre: "08:00", fecha: "12:00" },
@@ -188,9 +188,11 @@ export function primeirasRespostas(eps: Episodio[], e: Expediente) {
 
 export type Taxa = { de: number; ate: number };
 
-const ehCirurgia = (nome: string) => /cirurg|procedim|implante|laser|aplica[cç][aã]o/i.test(nome);
+export const ehCirurgia = (nome: string) => /cirurg|procedim|implante|laser|aplica[cç][aã]o/i.test(nome);
 /** Média do mercado usada até a clínica ajustar: 3 em cada 10 marcam cirurgia, 5 em cada 10 os outros serviços. */
 export const taxaPadrao = (servico: string) => (ehCirurgia(servico) ? 3 : 5);
+/** Referência até a clínica ajustar: 6 em cada 10 avaliações viram cirurgia. Fora de cirurgia, não se aplica. */
+export const cirurgiaPadrao = (servico: string) => (ehCirurgia(servico) ? 6 : null);
 
 /** Faixa em volta da taxa do serviço, perto de 20% para cada lado em números inteiros: 3 vira 3 a 4, 5 vira 4 a 6. */
 export function faixaDaTaxa(taxa: number): Taxa {
@@ -199,24 +201,38 @@ export function faixaDaTaxa(taxa: number): Taxa {
   return { de, ate: Math.min(10, de + largura) };
 }
 
-/** Quanto um paciente rende se marcar. Cirurgia passa antes pela consulta, então soma as duas. */
+/** Consulta ou avaliação que vem antes da cirurgia. */
+const consultaDe = (s: Servico, servicos: Servico[]) => (ehCirurgia(s.nome) ? servicos.find((x) => x.id !== s.id && /consult|avalia/i.test(x.nome)) : undefined);
+
+/** Quanto um paciente rende se fizer o que pediu. Cirurgia passa antes pela consulta, então soma as duas. */
 export function valorDoPaciente(servicoId: string | null, servicos: Servico[]) {
   const s = servicos.find((x) => x.id === servicoId);
-  if (!s) return 0;
-  const consulta = ehCirurgia(s.nome) ? servicos.find((x) => x.id !== s.id && /consult|avalia/i.test(x.nome)) : undefined;
-  return s.preco + (consulta?.preco ?? 0);
+  return s ? s.preco + (consultaDe(s, servicos)?.preco ?? 0) : 0;
 }
 
-export type LinhaDeValor = { servico: Servico; parados: number; taxa: Taxa; valor: [number, number] };
+/**
+ * Quanto vale em média quem marca o serviço. Na cirurgia, quem marca faz a consulta e só parte vira cirurgia:
+ * consulta + preço × cirurgia / 10. Cirurgia sem a segunda taxa conta inteira.
+ */
+export function valeDoServico(s: Servico, servicos: Servico[]) {
+  if (!ehCirurgia(s.nome)) return s.preco;
+  return (consultaDe(s, servicos)?.preco ?? 0) + (s.preco * (s.cirurgia ?? 10)) / 10;
+}
 
-/** Quanto pode voltar em faturamento se a clínica retomar quem parou, por serviço, do maior para o menor. */
-export function valorParado(eps: Episodio[], servicos: Servico[], agora: Date, e: Expediente, janelaMin: number) {
+export type LinhaDeValor = { servico: Servico; parados: number; taxa: Taxa; vale: number; valor: [number, number] };
+
+/**
+ * Receita a recuperar se a clínica retomar quem não marcou, por serviço, do maior para o menor: pacientes × quantos
+ * costumam marcar × quanto vale quem marca. `servicoDe` diz o serviço de cada paciente.
+ */
+export function receitaARecuperar<T>(pacientes: T[], servicoDe: (p: T) => string | null, servicos: Servico[]) {
   const linhas: LinhaDeValor[] = servicos
     .map((servico) => {
-      const parados = eps.filter((ep) => ep.servico_id === servico.id && ep.comercial && paradoSemMarcar(situacao(ep, agora, e, janelaMin))).length;
+      const parados = pacientes.filter((p) => servicoDe(p) === servico.id).length;
       const taxa = faixaDaTaxa(servico.taxa);
-      const cheio = (parados * servico.preco) / 10;
-      return { servico, parados, taxa, valor: [cheio * taxa.de, cheio * taxa.ate] as [number, number] };
+      const vale = valeDoServico(servico, servicos);
+      const cheio = (parados * vale) / 10;
+      return { servico, parados, taxa, vale, valor: [cheio * taxa.de, cheio * taxa.ate] as [number, number] };
     })
     .filter((l) => l.parados > 0)
     .sort((a, b) => b.valor[1] - a.valor[1]);
@@ -224,6 +240,31 @@ export function valorParado(eps: Episodio[], servicos: Servico[], agora: Date, e
   return { linhas, total };
 }
 
-const ORDEM: Record<Chance, number> = { alta: 0, media: 1, baixa: 2 };
-/** Ordem de retomada: quem tem mais chance, depois quem rende mais, depois quem falou por último. */
-export const porChance = (a: { chance: Chance; valor: number; ultima_em: Date }, b: { chance: Chance; valor: number; ultima_em: Date }) => ORDEM[a.chance] - ORDEM[b.chance] || b.valor - a.valor || b.ultima_em.getTime() - a.ultima_em.getTime();
+/** Receita a recuperar com quem parou sem marcar, lido nos episódios em `agora`. */
+export function valorParado(eps: Episodio[], servicos: Servico[], agora: Date, e: Expediente, janelaMin: number) {
+  const parados = eps.filter((ep) => ep.comercial && paradoSemMarcar(situacao(ep, agora, e, janelaMin)));
+  return receitaARecuperar(parados, (ep) => ep.servico_id, servicos);
+}
+
+/** Temperatura de cada chance de marcar. */
+export const TEMPERATURA: Record<Chance, string> = { alta: "Quente", media: "Morna", baixa: "Fria" };
+/** Parte do valor do paciente que a temperatura costuma trazer de volta. */
+const PESO: Record<Chance, number> = { alta: 0.6, media: 0.35, baixa: 0.15 };
+/** Potencial do paciente: chance de marcar vezes quanto ele rende. */
+export const potencial = (x: { chance: Chance; valor: number }) => PESO[x.chance] * x.valor;
+export type Nivel = "alto" | "medio" | "baixo";
+/** Alto a partir de R$ 1.500 de potencial, médio a partir de R$ 500. */
+export const nivelDe = (x: { chance: Chance; valor: number }): Nivel => (potencial(x) >= 1500 ? "alto" : potencial(x) >= 500 ? "medio" : "baixo");
+/** Ordem de retomada: maior potencial primeiro, depois quem falou por último. */
+export const porPotencial = (a: { chance: Chance; valor: number; ultima_em: Date }, b: { chance: Chance; valor: number; ultima_em: Date }) => potencial(b) - potencial(a) || b.ultima_em.getTime() - a.ultima_em.getTime();
+
+/** Dia em que vence o retorno de quem parou em `ultima`: o `dias`-ésimo dia de atendimento depois daquele dia. */
+export function prazoDeRetorno(ultima: Date, dias: number, e: Expediente) {
+  let dia = inicioDoDia(ultima);
+  // Um ano sem dia de atendimento só acontece com o horário todo desligado; aí o prazo fica no último dia contado.
+  for (let n = 0, voltas = 0; n < dias && voltas < 366; voltas++) {
+    dia = inicioDoDia(dia, 1);
+    if (expedienteDoDia(dia, e)) n++;
+  }
+  return dia;
+}

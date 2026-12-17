@@ -89,7 +89,7 @@ export function Passos(p: Props) {
                   </label>
                 </div>
                 <div style={{ padding: "16px 18px", borderRadius: 16, background: "#F7F7F5", fontSize: 15, lineHeight: 1.5, color: "#3A3D44" }}>
-                  {sobre.especialidade === "Oftalmologia" ? "Horário, serviços e preços já vêm com a média da oftalmologia. Ajuste quando quiser em Configurações." : "O horário já vem preenchido. Coloque seus serviços e preços em Configurações para ver quanto pode voltar."}
+                  {sobre.especialidade === "Oftalmologia" ? "Horário, serviços e preços já vêm com a média da oftalmologia. Ajuste quando quiser em Configurações." : "O horário já vem preenchido. Coloque seus serviços e preços em Configurações para ver a receita a recuperar."}
                 </div>
               </>
             )}

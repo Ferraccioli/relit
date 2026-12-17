@@ -142,7 +142,7 @@ async function DiagnosticoPago({ c, email, contas }: { c: Clinica; email: string
         <div className="quente row" style={{ gap: 24, padding: "24px 28px", background: "radial-gradient(90% 160% at 92% 10%, #FFC67A 0%, #FBE3C2 42%, #F7EFE4 100%)" }}>
           <div className="col" style={{ gap: 4, flex: 1 }}>
             <span style={{ fontSize: 20, letterSpacing: -0.4 }}>Seu primeiro mês de acompanhamento é grátis</span>
-            <span style={{ fontSize: 15, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista por chance de marcar.</span>
+            <span style={{ fontSize: 15, color: "#6A4210" }}>A recepção pede a análise quando quiser e recebe a lista em ordem de potencial.</span>
           </div>
           <ComecarAcompanhamento mesGratis cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} />
         </div>
@@ -156,7 +156,7 @@ function Gratis({ feito }: { feito: Date | null }) {
     <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
       <div className="panel col" style={{ gap: 24 }}>
         <SeuPlano nome="Diagnóstico grátis" chip={<span className="chip neu">{feito ? `Feito em ${dataCurta(feito)}` : "Em andamento"}</span>} />
-        <span className="sub" style={{ fontSize: 16, lineHeight: 1.5, maxWidth: 460 }}>No diagnóstico completo, a lista de quem retomar por chance de marcar, com o primeiro mês de acompanhamento grátis.</span>
+        <span className="sub" style={{ fontSize: 16, lineHeight: 1.5, maxWidth: 460 }}>No diagnóstico completo, a lista de quem retomar em ordem de potencial, com o primeiro mês de acompanhamento grátis.</span>
         <div className="row" style={{ gap: 10 }}>
           <Link href="/pagamento?produto=diagnostico" className="btn">Gerar diagnóstico completo</Link>
           <Link href="/planos" className="btn2">Ver planos</Link>
