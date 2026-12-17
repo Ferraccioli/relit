@@ -47,6 +47,7 @@ export async function desautorizar(email: string) {
 
 export async function criarDemonstracao() {
   await montarDemonstracao((await admin()).id);
+  revalidatePath("/", "layout");
   redirect("/inicio");
 }
 
@@ -55,18 +56,21 @@ export async function comecarDoZero() {
   const u = await admin();
   const [c] = await sql<{ id: string }[]>`insert into clinicas (horario, telefone) values (${json(HORARIO_PADRAO)}, ${u.celular}) returning id`;
   await sql`insert into membros (clinica_id, usuario_id, papel) values (${c.id}, ${u.id}, 'gestao')`;
+  revalidatePath("/", "layout");
   redirect("/comecar");
 }
 
 export async function abrirClinica(id: string) {
   const u = await admin();
   await sql`update membros set criado_em = now() where clinica_id = ${id} and usuario_id = ${u.id}`;
+  revalidatePath("/", "layout");
   redirect("/inicio");
 }
 
 export async function verComo(papel: "gestao" | "recepcao") {
   const c = await minhaClinica();
   await sql`update membros set papel = ${papel === "recepcao" ? "recepcao" : "gestao"} where clinica_id = ${c.id} and usuario_id = ${c.usuario.id}`;
+  revalidatePath("/", "layout");
   redirect(papel === "recepcao" ? "/recepcao" : "/inicio");
 }
 
