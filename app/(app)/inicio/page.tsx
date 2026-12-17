@@ -141,7 +141,7 @@ async function CartaoDaLista({ c }: { c: Clinica }) {
       <div className="row" style={{ gap: 16, alignItems: "flex-end", justifyContent: "space-between" }}>
         <div className="col" style={{ gap: 10 }}>
           <span style={{ fontSize: 96, lineHeight: 0.85, fontWeight: 300, letterSpacing: -4 }}>{n}</span>
-          {alta > 0 && <span style={{ fontSize: 15, color: "#6A4210", textWrap: "balance" }}>{alta} com mais chance{valor > 0 && ` · até ${valorCurto(valor)}`}</span>}
+          {alta > 0 && <span style={{ fontSize: 15, color: "#6A4210", textWrap: "balance" }}>{alta} com mais chance{valor > 0 && `\u00a0· até ${valorCurto(valor)}`}</span>}
         </div>
         <Link href="/recepcao" className="btn">Abrir a lista</Link>
       </div>
