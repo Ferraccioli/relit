@@ -1,0 +1,9 @@
+import type { Metadata } from "next";
+import { prepararGestao } from "@/lib/rotina.ts";
+import { Avisos } from "./Avisos";
+
+export const metadata: Metadata = { title: "Avisos" };
+
+export default async function PaginaAvisos() {
+  return <Avisos inicial={(await prepararGestao()).clinica.avisos} />;
+}

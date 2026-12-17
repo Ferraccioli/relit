@@ -1,0 +1,64 @@
+import type { Especiais, Horario } from "./motor.ts";
+
+export type Papel = "gestao" | "recepcao";
+export type Plano = "gratis" | "diagnostico" | "acompanhamento";
+export type Cartao = { final: string; bandeira: string; validade: string; token?: string };
+export type TipoAviso = "lista" | "semana" | "mes";
+
+export type Usuario = { id: string; email: string; nome: string; celular: string; foto: string | null; senha_hash: string | null; senha_em: Date | null; google_sub: string | null };
+
+export type Clinica = {
+  id: string;
+  nome: string;
+  cnpj: string;
+  telefone: string;
+  especialidade: string;
+  endereco: string;
+  logo: string | null;
+  /** Passo do primeiro acesso, de 0 a 4. 5 quer dizer que o WhatsApp já foi conectado uma vez. */
+  passo: number;
+  horario: Horario;
+  especiais: Especiais;
+  janela_min: number;
+  avisos: Record<TipoAviso, { email: boolean; whatsapp: boolean }>;
+  plano: Plano;
+  assinatura: "ativa" | "recusada" | "pausada" | "cancelada" | null;
+  assinada_em: Date | null;
+  /** Dia da próxima cobrança ou, com a assinatura cancelada, o último dia de acesso. */
+  vale_ate: Date | null;
+  recusada_em: Date | null;
+  cartao: Cartao | null;
+  agencia_nome: string | null;
+  agencia_email: string | null;
+  agencia_ativa: boolean;
+  listas_ate: Date | null;
+  trava_em: Date | null;
+  sincronizada_em: Date | null;
+  criada_em: Date;
+};
+
+export type Numero = {
+  id: string;
+  clinica_id: string;
+  telefone: string;
+  rotulo: string;
+  origem: "simulado" | "arquivo";
+  semente: string;
+  historico_dias: number;
+  conectado: boolean;
+  conectado_em: Date;
+  desconectado_em: Date | null;
+  aberto_em: Date;
+  historico: "recebendo" | "parado" | "recusado" | "completo";
+  total: number;
+  recebidas: number;
+  sem_historico_em: Date | null;
+  ate: Date | null;
+};
+
+export const PRECO = { diagnostico: 1497, acompanhamento: 500 } as const;
+export const LIMITE = { gratis: 100, completo: 1000, mes: 1500 } as const;
+/** Dias sem abrir o WhatsApp no celular até o aparelho conectado cair. */
+export const DIAS_SEM_ABRIR = 13;
+/** Dias entre a cobrança recusada e a pausa da lista. */
+export const DIAS_ATE_PAUSAR = 3;

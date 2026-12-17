@@ -1,0 +1,263 @@
+"use server";
+import { randomInt, randomUUID } from "node:crypto";
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { after } from "next/server";
+import { z } from "zod";
+import { json, sql } from "@/lib/banco.ts";
+import { enviar, origem } from "@/lib/correio.ts";
+import { type ConversaEnviada, numeroDeArquivo, receberArquivo } from "@/lib/entrada.ts";
+import { HORARIO_PADRAO } from "@/lib/motor.ts";
+import { trabalhar } from "@/lib/rotina.ts";
+import { novoToken, resumo } from "@/lib/senha.ts";
+import { acesso, type Acesso, fecharSessao, usuarioAtual } from "@/lib/sessao.ts";
+import type { Numero, TipoAviso } from "@/lib/tipos.ts";
+import type { Retorno } from "./conta.ts";
+
+const Hora = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const Faixa = z.object({ ligado: z.boolean(), abre: Hora, fecha: Hora }).refine((f) => !f.ligado || f.abre < f.fecha);
+const Horario = z.object({ semana: Faixa, sabado: Faixa, domingo: Faixa });
+const Servicos = z.array(z.object({ id: z.uuid().optional(), nome: z.string().trim().min(1).max(80), preco: z.number().int().min(1).max(9_999_999) })).min(1).max(30);
+const Sobre = z.object({ nome: z.string().trim().min(1).max(80), cnpj: z.string().trim().max(20), endereco: z.string().trim().max(200), especialidade: z.string().trim().min(1).max(60) });
+
+async function gestao(): Promise<Acesso> {
+  const a = await acesso();
+  if (a.papel !== "gestao") redirect("/recepcao");
+  return a;
+}
+
+async function gravarServicos(clinicaId: string, servicos: z.infer<typeof Servicos>) {
+  await sql.begin(async (t) => {
+    const ids = servicos.flatMap((s) => (s.id ? [s.id] : []));
+    await t`delete from servicos where clinica_id = ${clinicaId} and id <> all(${ids}::uuid[])`;
+    for (const [ordem, s] of servicos.entries()) {
+      if (s.id) await t`update servicos set nome = ${s.nome}, preco = ${s.preco}, ordem = ${ordem} where id = ${s.id} and clinica_id = ${clinicaId}`;
+      else await t`insert into servicos (clinica_id, nome, preco, ordem) values (${clinicaId}, ${s.nome}, ${s.preco}, ${ordem})`;
+    }
+  });
+}
+
+/** Grava um passo do primeiro acesso. O primeiro cria a clínica. Devolve o erro para mostrar, se houver. */
+export async function salvarPasso(passo: 0 | 1 | 2 | 3, dados: unknown): Promise<string | null> {
+  const u = await usuarioAtual();
+  if (!u) redirect("/entrar");
+  const [m] = await sql<{ clinica_id: string }[]>`select clinica_id from membros where usuario_id = ${u.id} and papel = 'gestao' order by criado_em desc limit 1`;
+  if (passo === 0) {
+    const d = Sobre.safeParse(dados);
+    if (!d.success) return "Escreva o nome da clínica.";
+    if (m) await sql`update clinicas set ${sql(d.data)}, passo = greatest(passo, 1) where id = ${m.clinica_id}`;
+    else {
+      const [c] = await sql<{ id: string }[]>`insert into clinicas ${sql({ ...d.data, telefone: u.celular, horario: json(HORARIO_PADRAO), passo: 1 })} returning id`;
+      await sql`insert into membros (clinica_id, usuario_id, papel) values (${c.id}, ${u.id}, 'gestao')`;
+    }
+    return null;
+  }
+  if (!m) return "Comece pelos dados da clínica.";
+  if (passo === 1) {
+    const d = z.object({ horario: Horario, janela: z.number().int().min(5).max(240) }).safeParse(dados);
+    if (!d.success) return "Confira os horários: a hora de fechar vem depois da de abrir.";
+    await sql`update clinicas set horario = ${json(d.data.horario)}, janela_min = ${d.data.janela}, passo = greatest(passo, 2) where id = ${m.clinica_id}`;
+  } else if (passo === 2) {
+    const d = Servicos.safeParse(dados);
+    if (!d.success) return "Coloque o preço de pelo menos um serviço.";
+    await sql`delete from servicos where clinica_id = ${m.clinica_id}`;
+    await gravarServicos(m.clinica_id, d.data.map((s) => ({ nome: s.nome, preco: s.preco })));
+    await sql`update clinicas set passo = greatest(passo, 3) where id = ${m.clinica_id}`;
+  } else await sql`update clinicas set passo = greatest(passo, 4) where id = ${m.clinica_id}`;
+  return null;
+}
+
+/** Conecta o número de demonstração: a clínica passa a receber conversas fictícias, com 30 dias de histórico. */
+export async function conectarSimulado() {
+  const { clinica } = await gestao();
+  const [ja] = await sql`select 1 from numeros where clinica_id = ${clinica.id}`;
+  if (!ja) {
+    const telefone = clinica.telefone || `(98) 98100-${randomInt(1000, 9999)}`;
+    await sql`insert into numeros (clinica_id, telefone, origem, semente) values (${clinica.id}, ${telefone}, 'simulado', ${randomUUID()})`;
+  }
+  await sql`update clinicas set passo = 5 where id = ${clinica.id}`;
+  after(() => trabalhar(clinica.id));
+}
+
+const Enviada: z.ZodType<ConversaEnviada> = z.object({
+  contato: z.string().min(1).max(120),
+  mensagens: z.array(z.object({ de: z.enum(["contato", "clinica"]), em: z.number(), texto: z.string().max(5000), automatica: z.boolean().optional() })).min(1).max(5000),
+});
+
+/** Recebe um bloco de conversas lidas do arquivo exportado. O último bloco dispara a análise. */
+export async function enviarConversas(bloco: unknown, { primeiro, ultimo, total }: { primeiro: boolean; ultimo: boolean; total: number }) {
+  const { clinica } = await gestao();
+  const d = z.array(Enviada).max(200).safeParse(bloco);
+  if (!d.success) return "Não deu para ler este arquivo. Exporte de novo e envie o .zip.";
+  let [n] = await sql<Numero[]>`select * from numeros where clinica_id = ${clinica.id} and origem = 'arquivo' limit 1`;
+  if (primeiro || !n) {
+    n = await numeroDeArquivo(clinica.id);
+    await sql`update numeros set total = ${total} where id = ${n.id}`;
+  }
+  await receberArquivo(n, d.data);
+  await sql`update numeros set recebidas = least(total, recebidas + ${d.data.length}) where id = ${n.id}`;
+  if (ultimo) {
+    await sql`update numeros set historico = 'completo', ate = now() where id = ${n.id}`;
+    await sql`update clinicas set passo = 5, sincronizada_em = null where id = ${clinica.id}`;
+    after(() => trabalhar(clinica.id));
+  }
+  return null;
+}
+
+/** Histórico parado: volta a pedir de onde parou. */
+export async function tentarHistorico() {
+  const { clinica } = await gestao();
+  await sql`update numeros set historico = 'recebendo' where clinica_id = ${clinica.id} and historico = 'parado'`;
+  after(() => trabalhar(clinica.id));
+  revalidatePath("/inicio");
+}
+
+/** Diagnóstico que falhou na leitura: tenta de novo o que ficou sem ler. */
+export async function tentarLeitura() {
+  const { clinica } = await gestao();
+  await sql`update diagnosticos set erro = null where clinica_id = ${clinica.id} and pronto_em is null`;
+  after(() => trabalhar(clinica.id));
+  revalidatePath("/inicio");
+}
+
+/** Histórico recusado no celular: apaga o número e volta ao código. */
+export async function conectarOutraVez() {
+  const { clinica } = await gestao();
+  await sql`delete from numeros where clinica_id = ${clinica.id} and historico = 'recusado'`;
+  await sql`update clinicas set passo = 4 where id = ${clinica.id}`;
+  redirect("/comecar");
+}
+
+export async function seguirSemHistorico() {
+  const { clinica } = await gestao();
+  await sql`update numeros set sem_historico_em = now(), ate = now() where clinica_id = ${clinica.id} and historico = 'recusado' and sem_historico_em is null`;
+  revalidatePath("/inicio");
+}
+
+export async function desconectar(numeroId: string) {
+  const { clinica } = await gestao();
+  await sql`update numeros set conectado = false, desconectado_em = now() where id = ${numeroId} and clinica_id = ${clinica.id}`;
+  revalidatePath("/", "layout");
+}
+
+/** Liga o número de novo. O que chegou enquanto estava fora entra na próxima sincronização. */
+export async function reconectar(numeroId: string) {
+  const { clinica } = await gestao();
+  await sql`update numeros set conectado = true, aberto_em = now() where id = ${numeroId} and clinica_id = ${clinica.id}`;
+  after(() => trabalhar(clinica.id, 0));
+  revalidatePath("/", "layout");
+}
+
+export async function salvarClinica(_: Retorno, f: FormData): Promise<Retorno> {
+  const { clinica } = await gestao();
+  const d = Sobre.safeParse(Object.fromEntries(f));
+  if (!d.success) return { erro: "Escreva o nome da clínica." };
+  await sql`update clinicas set ${sql(d.data)}, telefone = ${String(f.get("telefone") ?? "").slice(0, 20)} where id = ${clinica.id}`;
+  revalidatePath("/", "layout");
+  return { ok: String(Date.now()) };
+}
+
+export async function trocarLogo(logo: string) {
+  const { clinica } = await gestao();
+  if (!/^data:image\/(webp|png|jpeg);base64,/.test(logo) || logo.length > 200_000) return;
+  await sql`update clinicas set logo = ${logo} where id = ${clinica.id}`;
+  revalidatePath("/", "layout");
+}
+
+/** Apaga a clínica e tudo dela. Quem só trabalhava nela também perde a conta. */
+export async function apagarClinica() {
+  const { clinica, usuario } = await gestao();
+  const pessoas = await sql<{ id: string }[]>`select usuario_id as id from membros where clinica_id = ${clinica.id}`;
+  await sql`delete from clinicas where id = ${clinica.id}`;
+  await sql`delete from usuarios u where u.id = any(${pessoas.map((p) => p.id)}::uuid[]) and not exists (select 1 from membros m where m.usuario_id = u.id) and not exists (select 1 from autorizados a where a.email = u.email and a.admin)`;
+  await enviar({ para: usuario.email, assunto: "Conta apagada", corpo: `Apagamos a conta da ${clinica.nome} e tudo o que o Relit guardava dela.` });
+  if (!usuario.admin) await fecharSessao();
+}
+
+export async function salvarHorario(dados: unknown): Promise<string | null> {
+  const { clinica } = await gestao();
+  const d = z.object({ horario: Horario, especiais: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.enum(["normal", "ate12", "fechado"])), janela: z.number().int().min(5).max(240), servicos: Servicos }).safeParse(dados);
+  if (!d.success) return d.error.issues.some((i) => i.path[0] === "servicos") ? "Coloque nome e preço em cada serviço." : "Confira os horários: a hora de fechar vem depois da de abrir.";
+  await sql`update clinicas set horario = ${json(d.data.horario)}, especiais = ${json(d.data.especiais)}, janela_min = ${d.data.janela} where id = ${clinica.id}`;
+  await gravarServicos(clinica.id, d.data.servicos);
+  revalidatePath("/", "layout");
+  return null;
+}
+
+export async function salvarAviso(tipo: TipoAviso, canal: "email" | "whatsapp", ligado: boolean) {
+  const { clinica } = await gestao();
+  if (!(tipo in clinica.avisos) || !["email", "whatsapp"].includes(canal)) return;
+  await sql`update clinicas set avisos = jsonb_set(avisos, ${[tipo, canal]}, ${json(!!ligado)}) where id = ${clinica.id}`;
+  revalidatePath("/config/avisos");
+}
+
+const Papel = z.enum(["gestao", "recepcao"]);
+
+export async function convidar(_: Retorno, f: FormData): Promise<Retorno> {
+  const { clinica, usuario } = await gestao();
+  const email = z.email().safeParse(String(f.get("email") ?? "").trim().toLowerCase());
+  const papel = Papel.safeParse(f.get("papel"));
+  if (!email.success || !papel.success) return { erro: "Confira o e-mail." };
+  const [ja] = await sql`select 1 from membros m join usuarios u on u.id = m.usuario_id where m.clinica_id = ${clinica.id} and u.email = ${email.data}`;
+  if (ja) return { erro: "Esta pessoa já está na equipe." };
+  await mandarConvite(clinica, usuario, email.data, papel.data);
+  revalidatePath("/config/equipe");
+  return { ok: String(Date.now()) };
+}
+
+async function mandarConvite(clinica: Acesso["clinica"], usuario: Acesso["usuario"], email: string, papel: "gestao" | "recepcao") {
+  const token = novoToken();
+  await sql`delete from links where clinica_id = ${clinica.id} and tipo = 'convite' and email = ${email}`;
+  await sql`insert into links (token_hash, tipo, email, usuario_id, clinica_id, papel, expira_em) values (${resumo(token)}, 'convite', ${email}, ${usuario.id}, ${clinica.id}, ${papel}, now() + interval '7 days')`;
+  await enviar({ para: email, assunto: `${usuario.nome} te convidou para a ${clinica.nome}`, corpo: `${usuario.nome} te convidou para a equipe da ${clinica.nome} no Relit.\nO convite vale por 7 dias.`, link: `${await origem()}/convite/${token}`, botao: "Entrar na equipe" });
+}
+
+export async function reenviarConvite(email: string) {
+  const { clinica, usuario } = await gestao();
+  const [l] = await sql<{ papel: "gestao" | "recepcao" }[]>`select papel from links where clinica_id = ${clinica.id} and tipo = 'convite' and email = ${email} and usado_em is null`;
+  if (l) await mandarConvite(clinica, usuario, email, l.papel);
+  revalidatePath("/config/equipe");
+}
+
+/** Muda o acesso de alguém da equipe ou de um convite aberto. Ninguém muda o próprio acesso, para a clínica nunca ficar sem gestão. */
+export async function mudarPapel(email: string, papel: string) {
+  const { clinica, usuario } = await gestao();
+  const p = Papel.safeParse(papel);
+  if (!p.success || email === usuario.email) return;
+  await sql`update membros m set papel = ${p.data} from usuarios u where u.id = m.usuario_id and m.clinica_id = ${clinica.id} and u.email = ${email}`;
+  await sql`update links set papel = ${p.data} where clinica_id = ${clinica.id} and tipo = 'convite' and email = ${email} and usado_em is null`;
+  revalidatePath("/config/equipe");
+}
+
+export async function tirarDaEquipe(email: string) {
+  const { clinica, usuario } = await gestao();
+  if (email === usuario.email) return;
+  await sql`delete from membros m using usuarios u where u.id = m.usuario_id and m.clinica_id = ${clinica.id} and u.email = ${email}`;
+  await sql`delete from links where clinica_id = ${clinica.id} and tipo = 'convite' and email = ${email}`;
+  revalidatePath("/config/equipe");
+}
+
+export async function acessoDaAgencia(ligado: boolean) {
+  const { clinica } = await gestao();
+  await sql`update clinicas set agencia_ativa = ${!!ligado} where id = ${clinica.id}`;
+  revalidatePath("/config/equipe");
+}
+
+/** Anota que a clínica quer algo que ainda não está à venda. */
+export async function registrarInteresse(tipo: "assistente" | "sob-medida" | "numero") {
+  const { clinica, usuario } = await gestao();
+  if (!["assistente", "sob-medida", "numero"].includes(tipo)) return;
+  await sql`insert into interesses (clinica_id, usuario_id, tipo) values (${clinica.id}, ${usuario.id}, ${tipo})`;
+}
+
+/** Cadastra a agência que recebe os números do mês por e-mail. */
+export async function chamarAgencia(_: Retorno, f: FormData): Promise<Retorno> {
+  const { clinica } = await gestao();
+  const nome = String(f.get("nome") ?? "").trim().slice(0, 80);
+  const email = z.email().safeParse(String(f.get("email") ?? "").trim().toLowerCase());
+  if (!nome) return { campo: "nome", erro: "Escreva o nome da agência." };
+  if (!email.success) return { campo: "email", erro: "Confira o e-mail." };
+  await sql`update clinicas set agencia_nome = ${nome}, agencia_email = ${email.data}, agencia_ativa = true where id = ${clinica.id}`;
+  revalidatePath("/config/equipe");
+  return { ok: String(Date.now()) };
+}
