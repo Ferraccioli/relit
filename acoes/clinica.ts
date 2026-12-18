@@ -184,7 +184,7 @@ export async function apagarClinica() {
 
 export async function salvarHorario(dados: unknown): Promise<string | null> {
   const { clinica } = await gestao();
-  const d = z.object({ horario: Horario, especiais: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.enum(["normal", "ate12", "fechado"])), janela: z.number().int().min(5).max(240), prazo: z.number().int().min(1).max(10), servicos: Servicos }).safeParse(dados);
+  const d = z.object({ horario: Horario, especiais: z.record(z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.union([z.enum(["normal", "ate12", "fechado"]), z.object({ abre: Hora, fecha: Hora }).refine((f) => f.abre < f.fecha)])), janela: z.number().int().min(5).max(240), prazo: z.number().int().min(1).max(10), servicos: Servicos }).safeParse(dados);
   if (!d.success) return d.error.issues.some((i) => i.path[0] === "servicos") ? "Coloque nome, preço e quantos marcam em cada serviço. Na cirurgia, também quantas avaliações viram cirurgia." : "Confira os horários: a hora de fechar vem depois da de abrir.";
   await sql`update clinicas set horario = ${json(d.data.horario)}, especiais = ${json(d.data.especiais)}, janela_min = ${d.data.janela}, prazo_dias = ${d.data.prazo} where id = ${clinica.id}`;
   await gravarServicos(clinica.id, d.data.servicos);

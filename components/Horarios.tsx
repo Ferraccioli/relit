@@ -1,6 +1,6 @@
 "use client";
 import { preco } from "@/lib/dinheiro.ts";
-import { type Horario, type Servico, ehCirurgia, valeDoServico } from "@/lib/motor.ts";
+import { type Faixa, type Horario, type Servico, ehCirurgia, valeDoServico } from "@/lib/motor.ts";
 import { Icone } from "./Icone";
 
 const DIAS = [[1, "Segunda"], [2, "Terça"], [3, "Quarta"], [4, "Quinta"], [5, "Sexta"], [6, "Sábado"], [0, "Domingo"]] as const;
@@ -8,27 +8,38 @@ const DIAS = [[1, "Segunda"], [2, "Terça"], [3, "Quarta"], [4, "Quinta"], [5, "
 export function Horarios({ valor, mudar }: { valor: Horario; mudar: (h: Horario) => void }) {
   return (
     <div className="col">
-      {DIAS.map(([k, nome]) => {
-        const f = valor[k];
-        const com = (x: Partial<typeof f>) => mudar(valor.map((v, i) => (i === k ? { ...v, ...x } : v)));
-        return (
-          <div key={k} className="row" style={{ gap: 16, padding: "3px 0", borderTop: "1px solid #ECECE8" }}>
-            <button type="button" className={f.ligado ? "tog on" : "tog"} role="switch" aria-checked={f.ligado} onClick={() => com({ ligado: !f.ligado })} aria-label={nome} />
-            <span style={{ flex: 1, fontSize: 15 }}>{nome}</span>
-            <div className={f.ligado ? "in hh" : "in hh travado"} style={{ width: 180, height: 44, fontSize: 15 }}>
-              {f.ligado ? (
-                <>
-                  <input type="time" value={f.abre} onChange={(e) => com({ abre: e.target.value })} aria-label={`${nome}: abre`} />
-                  <span className="mut">às</span>
-                  <input type="time" value={f.fecha} onChange={(e) => com({ fecha: e.target.value })} aria-label={`${nome}: fecha`} />
-                </>
-              ) : (
-                "Fechado"
-              )}
-            </div>
-          </div>
-        );
-      })}
+      {DIAS.map(([k, nome]) => (
+        <LinhaHorario key={k} nome={nome} faixa={valor[k]} mudar={(f) => mudar(valor.map((v, i) => (i === k ? f : v)))} />
+      ))}
+    </div>
+  );
+}
+
+/** Uma linha de horário: chave de aberto, nome (e uma data embaixo, quando houver) e o horário, ou "Fechado". */
+export function LinhaHorario({ nome, data, faixa: f, mudar }: { nome: string; data?: string; faixa: Faixa; mudar: (f: Faixa) => void }) {
+  const com = (x: Partial<Faixa>) => mudar({ ...f, ...x });
+  return (
+    <div className="row" style={{ gap: 16, padding: "8px 0", borderTop: "1px solid #ECECE8" }}>
+      <button type="button" className={f.ligado ? "tog on" : "tog"} role="switch" aria-checked={f.ligado} onClick={() => com({ ligado: !f.ligado })} aria-label={nome} />
+      {data ? (
+        <span className="col" style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <span style={{ fontSize: 15, lineHeight: 1.25 }}>{nome}</span>
+          <span className="mut" style={{ fontSize: 13, lineHeight: 1.25 }}>{data}</span>
+        </span>
+      ) : (
+        <span style={{ flex: 1, fontSize: 15 }}>{nome}</span>
+      )}
+      <div className={f.ligado ? "in hh" : "in hh travado"} style={{ width: 180, height: 44, fontSize: 15 }}>
+        {f.ligado ? (
+          <>
+            <input type="time" value={f.abre} onChange={(e) => com({ abre: e.target.value })} aria-label={`${nome}: abre`} />
+            <span className="mut">às</span>
+            <input type="time" value={f.fecha} onChange={(e) => com({ fecha: e.target.value })} aria-label={`${nome}: fecha`} />
+          </>
+        ) : (
+          "Fechado"
+        )}
+      </div>
     </div>
   );
 }

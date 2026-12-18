@@ -5,8 +5,11 @@ import { DIA, MIN, inicioDoDia, chaveDia, partes } from "./tempo.ts";
 export type Faixa = { ligado: boolean; abre: string; fecha: string };
 /** Uma faixa por dia da semana, de domingo (0) a sábado (6). */
 export type Horario = Faixa[];
-/** Datas fora do padrão, por dia (`2026-12-24`). Dia ausente segue o horário normal; "normal" diz que alguém já conferiu a data. */
-export type Especiais = Record<string, "normal" | "ate12" | "fechado">;
+/**
+ * Datas fora do padrão, por dia (`2026-12-25`). Dia ausente segue o horário normal; "normal" diz que alguém já conferiu a
+ * data. Um horário (`{ abre, fecha }`) vale no lugar do da semana, inclusive em dia que normalmente fecha.
+ */
+export type Especiais = Record<string, "normal" | "ate12" | "fechado" | { abre: string; fecha: string }>;
 export type Expediente = { horario: Horario; especiais: Especiais };
 
 export type Mensagem = { de: "contato" | "clinica"; em: Date; texto: string; automatica?: boolean };
@@ -69,8 +72,8 @@ const minutos = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.sl
 
 /** Abertura e fechamento no dia de `d`, ou `null` quando a clínica não abre. */
 export function expedienteDoDia(d: Date, e: Expediente): [Date, Date] | null {
-  const f = e.horario[partes(d).semana];
   const especial = e.especiais[chaveDia(d)];
+  const f = typeof especial === "object" ? { ligado: true, ...especial } : e.horario[partes(d).semana];
   if (!f.ligado || especial === "fechado") return null;
   const abre = minutos(f.abre);
   const fecha = especial === "ate12" ? Math.min(minutos(f.fecha), 12 * 60) : minutos(f.fecha);

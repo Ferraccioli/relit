@@ -18,7 +18,7 @@ import { primeiroNome } from "@/lib/nomes.ts";
 import { type ContaDaLista, coberturaDosNumeros, contarLista, finalDe, lembreteDe, lerDiagnostico, listaDeHoje, nomeDe, numerosDoInicio, porcento, previa, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { analiseDe, expediente, lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
-import { DIA, chaveDia, dataCurta, dataLonga, desdeQuando, diaDoMes, duracao, fimDeAno, ha, inicioDoMes, nomeDoMes, partes, saudacao, semanaDe } from "@/lib/tempo.ts";
+import { DIA, chaveDia, dataCurta, dataLonga, desdeQuando, diaDoMes, diaEMes, duracao, ha, inicioDoMes, nomeDoMes, proximosFeriados, saudacao, semanaDe } from "@/lib/tempo.ts";
 import { type Clinica, DIAS_ATE_PAUSAR, LIMITE, type Numero } from "@/lib/tipos.ts";
 import type { Servico } from "@/lib/motor.ts";
 import { Andamento, PreviaDoDiagnostico, SemHistorico } from "./Andamento";
@@ -192,8 +192,9 @@ const nomeComFinal = (i: { nome: string; telefone: string | null; chave: string 
 
 type Partes = { c: Clinica; servicos: Servico[]; lista: ContaDaLista; cartao: React.ReactNode; agora: Date };
 
-/** Datas de fim de ano que ninguém conferiu, com a clínica aberta. Só aparece em dezembro. */
-const semHorarioNoFimDeAno = (c: Clinica, agora: Date) => (partes(agora).mes === 11 ? fimDeAno(agora).filter((d) => d > agora && !(chaveDia(d) in c.especiais) && expedienteDoDia(d, expediente(c))) : []);
+/** Feriados dos próximos 30 dias que ninguém conferiu, num dia em que a clínica abre. */
+const feriadosSemHorario = (c: Clinica, agora: Date) =>
+  proximosFeriados(agora, 4).map((f) => f.dia).filter((d) => d.getTime() < agora.getTime() + 30 * DIA && !(chaveDia(d) in c.especiais) && expedienteDoDia(d, expediente(c)));
 
 function Pendencia({ icone, alerta, titulo, texto, children, extra }: { icone: Parameters<typeof Icone>[0]["nome"]; alerta?: boolean; titulo: string; texto: string; children: React.ReactNode; extra?: React.ReactNode }) {
   return (
@@ -209,9 +210,9 @@ function Pendencia({ icone, alerta, titulo, texto, children, extra }: { icone: P
   );
 }
 
-const FimDeAno = ({ datas }: { datas: Date[] }) =>
+const FeriadosSemHorario = ({ datas }: { datas: Date[] }) =>
   datas.length > 0 && (
-    <Pendencia icone="relogio" alerta titulo="Fim de ano sem horário" texto={`${new Intl.ListFormat("pt-BR").format(datas.map(dataCurta))} ${datas.length > 1 ? "contam como dia normal" : "conta como dia normal"}`}>
+    <Pendencia icone="relogio" alerta titulo="Feriados sem horário" texto={`${new Intl.ListFormat("pt-BR").format(datas.map(diaEMes))} ${datas.length > 1 ? "contam como dia normal" : "conta como dia normal"}`}>
       <Link href="/config/horario" className="act lk">Ajustar</Link>
     </Pendencia>
   );
@@ -255,7 +256,7 @@ async function Comeco({ c, lista, cartao, usuarioId, agora, servicos }: Partes &
               <Link href="/recepcao" className="act lk">Abrir</Link>
             </Pendencia>
           )}
-          <FimDeAno datas={semHorarioNoFimDeAno(c, agora)} />
+          <FeriadosSemHorario datas={feriadosSemHorario(c, agora)} />
           <Pendencia icone="grafico" alerta={uso >= LIMITE.mes * 0.8} titulo={`${mil(uso)} de ${mil(LIMITE.mes)} conversas`} texto={lidas.length ? `${porcento(Math.min(...lidas))} das mensagens analisadas` : "Conversas analisadas neste mês"} extra={<div className="bar" style={{ marginTop: 8 }}><div style={{ width: `${Math.min(100, (uso / LIMITE.mes) * 100)}%` }} /></div>}>
             <Link href="/plano" className="act lk">Ver uso</Link>
           </Pendencia>
@@ -324,7 +325,7 @@ async function MeioDoMes({ c, servicos, lista, cartao, agora }: Partes) {
               <Link href="/recepcao" className="act lk">Abrir</Link>
             </Pendencia>
           )}
-          <FimDeAno datas={semHorarioNoFimDeAno(c, agora)} />
+          <FeriadosSemHorario datas={feriadosSemHorario(c, agora)} />
           {convite && (
             <div className="pend">
               <span className="pico"><Icone nome="pessoa" tam={18} /></span>

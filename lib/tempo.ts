@@ -97,11 +97,42 @@ export function duracao(min: number | null) {
   return `${Math.round(min / 1440)} dias`;
 }
 
-/** 24, 25 e 31 de dezembro e 1º de janeiro da próxima virada de ano. */
-export function fimDeAno(agora: Date) {
-  const ano = partes(agora).ano;
-  return [instante(ano, 11, 24), instante(ano, 11, 25), instante(ano, 11, 31), instante(ano + 1, 0, 1)];
+/** Domingo de Páscoa pelo cálculo gregoriano anônimo (Meeus/Jones/Butcher). */
+function pascoa(ano: number) {
+  const a = ano % 19, b = Math.floor(ano / 100), c = ano % 100;
+  const g = Math.floor((b - Math.floor((b + 8) / 25) + 1) / 3);
+  const h = (19 * a + b - Math.floor(b / 4) - g + 15) % 30;
+  const l = (32 + 2 * (b % 4) + 2 * Math.floor(c / 4) - h - (c % 4)) % 7;
+  const m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const n = h + l - 7 * m + 114;
+  return instante(ano, Math.floor(n / 31) - 1, (n % 31) + 1);
 }
+
+/** Feriados nacionais (Lei 662/1949, Lei 6.802/1980 e Lei 14.759/2023) e a Sexta-feira Santa, do dia de `agora` em diante, os `n` primeiros. */
+export function proximosFeriados(agora: Date, n: number) {
+  const doAno = (ano: number) => [
+    { nome: "Ano Novo", dia: instante(ano, 0, 1) },
+    { nome: "Sexta-feira Santa", dia: new Date(pascoa(ano).getTime() - 2 * DIA) },
+    { nome: "Tiradentes", dia: instante(ano, 3, 21) },
+    { nome: "Dia do Trabalho", dia: instante(ano, 4, 1) },
+    { nome: "Independência", dia: instante(ano, 8, 7) },
+    { nome: "Nossa Senhora Aparecida", dia: instante(ano, 9, 12) },
+    { nome: "Finados", dia: instante(ano, 10, 2) },
+    { nome: "Proclamação da República", dia: instante(ano, 10, 15) },
+    { nome: "Consciência Negra", dia: instante(ano, 10, 20) },
+    { nome: "Natal", dia: instante(ano, 11, 25) },
+  ];
+  const ano = partes(agora).ano;
+  return [...doAno(ano), ...doAno(ano + 1)].filter((f) => f.dia >= inicioDoDia(agora)).slice(0, n);
+}
+
+const doisDigitos = (x: number) => String(x).padStart(2, "0");
+
+/** "01/01" */
+export const diaEMes = (d: Date) => `${doisDigitos(partes(d).dia)}/${doisDigitos(partes(d).mes + 1)}`;
+
+/** "Sex, 01/01/2027" */
+export const diaComAno = (d: Date) => `${SEMANA[partes(d).semana].slice(0, 3)}, ${diaEMes(d)}/${partes(d).ano}`;
 
 /** "às 7h40", "ontem às 7h40" ou "em 12/12 às 7h40" */
 export function desdeQuando(d: Date, agora: Date) {

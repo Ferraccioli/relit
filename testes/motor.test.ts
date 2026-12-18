@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { faixa } from "../lib/dinheiro.ts";
 import { continuar, conversasDoDia } from "../lib/gerador.ts";
 import { type Analise, type Episodio, type Expediente, type Mensagem, diasUteisDepois, estaAberta, faixaDaTaxa, HORARIO_PADRAO, minutosUteis, nivelDe, porPotencial, prazoDeRetorno, primeirasRespostas, primeiraResposta, separarEpisodios, situacao, desfecho, valeDoServico, valorDoPaciente, valorParado } from "../lib/motor.ts";
-import { dataLonga, ha, instante, inicioDoDia } from "../lib/tempo.ts";
+import { chaveDia, dataLonga, diaComAno, ha, instante, inicioDoDia, proximosFeriados } from "../lib/tempo.ts";
 
 // Dezembro de 2026: dia 1 é terça, 5 é sábado, 6 é domingo, 7 é segunda.
 const t = (dia: number, h: number, min = 0) => instante(2026, 11, dia, h * 60 + min);
@@ -19,6 +19,20 @@ test("expediente respeita dia da semana, data especial e fronteiras", () => {
   assert.equal(estaAberta(t(6, 10), e), false);
   assert.equal(estaAberta(t(24, 13), e), false);
   assert.equal(estaAberta(t(25, 10), e), false);
+});
+
+test("feriado com horário próprio abre até em dia que normalmente fecha", () => {
+  const f: Expediente = { horario: HORARIO_PADRAO, especiais: { "2026-12-06": { abre: "09:00", fecha: "11:00" }, "2026-12-07": { abre: "10:00", fecha: "12:00" } } };
+  assert.equal(estaAberta(t(6, 9, 30), f), true);
+  assert.equal(estaAberta(t(6, 11), f), false);
+  assert.equal(estaAberta(t(7, 9), f), false);
+  assert.equal(estaAberta(t(7, 11), f), true);
+});
+
+test("próximos feriados nacionais contam a partir de hoje e atravessam o ano", () => {
+  assert.deepEqual(proximosFeriados(t(18, 15), 4).map((f) => `${f.nome} ${diaComAno(f.dia)}`), ["Natal Sex, 25/12/2026", "Ano Novo Sex, 01/01/2027", "Sexta-feira Santa Sex, 26/03/2027", "Tiradentes Qua, 21/04/2027"]);
+  assert.equal(proximosFeriados(t(25, 23), 1)[0].nome, "Natal");
+  assert.deepEqual(["2026", "2028", "2030"].map((a) => chaveDia(proximosFeriados(instante(Number(a), 0, 2), 1)[0].dia)), ["2026-04-03", "2028-04-14", "2030-04-19"]);
 });
 
 test("minutos úteis atravessam noite e fim de semana", () => {
