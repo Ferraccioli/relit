@@ -3,15 +3,16 @@ import Image from "next/image";
 import Link from "next/link";
 import { Icone } from "@/components/Icone";
 import { ComoFunciona, Perguntas } from "@/components/Site";
-import { PRECO_SITE } from "@/lib/tipos.ts";
+import { precoCheio } from "@/lib/dinheiro.ts";
+import { PRECO } from "@/lib/tipos.ts";
 import "./site.css";
 
 export const metadata: Metadata = { title: { absolute: "Relit: quanto dinheiro ficou parado no WhatsApp da sua clínica" } };
 
 const PLANOS = [
   { nome: "Diagnóstico grátis", preco: "R$ 0", quando: "uma vez", botao: "Fazer grátis", tem: ["As 100 conversas mais recentes", "Potencial de retorno estimado", "Três ações para a semana"] },
-  { nome: "Diagnóstico completo", preco: PRECO_SITE.diagnostico, quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem retomar, com valor e mensagem pronta", "Motivos e plano de 30 dias", "1º mês de acompanhamento grátis"] },
-  { nome: "Acompanhamento", preco: PRECO_SITE.acompanhamento, quando: "por mês", botao: "Assinar", tem: ["Análise sempre que a recepção pedir", "Lembrete quando a lista fica parada", "Resumo da semana e relatório do mês", "1 número e 1.500 conversas por mês"], destaque: true },
+  { nome: "Diagnóstico completo", preco: precoCheio(PRECO.diagnostico), quando: "uma vez", botao: "Comprar diagnóstico", tem: ["Últimos 30 dias, até 1.000 conversas", "Quem retomar, com valor e mensagem pronta", "Motivos e plano de 30 dias", "1º mês de acompanhamento grátis"] },
+  { nome: "Acompanhamento", preco: precoCheio(PRECO.acompanhamento), quando: "por mês", botao: "Assinar", tem: ["Análise sempre que a recepção pedir", "Lembrete quando a lista fica parada", "Resumo da semana e relatório do mês", "1 número e 1.500 conversas por mês"], destaque: true },
 ];
 const PAPEIS = [
   ["grafico", "Gestão", "Potencial de retorno, motivos e o plano do mês. Para decidir se é hora de contratar, ajustar o horário ou investir mais em anúncio."],

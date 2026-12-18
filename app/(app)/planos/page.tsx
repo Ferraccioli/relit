@@ -7,7 +7,7 @@ import { Barra } from "@/components/Partes";
 import { Tela } from "@/components/Tela";
 import { sql } from "@/lib/banco.ts";
 import { temMesGratis } from "@/lib/cobranca.ts";
-import { preco } from "@/lib/dinheiro.ts";
+import { precoCheio } from "@/lib/dinheiro.ts";
 import { lerDiagnostico, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
@@ -47,7 +47,7 @@ export default async function Planos() {
           <div style={{ flex: 1 }}><Barra forte nome="Números conectados" valor={`${ligados} de ${numeros.length}`} parte={ligados / Math.max(1, numeros.length)} /></div>
         </div>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-          <Cartao escuro nome="Acompanhamento" chip="Seu plano" valor={preco(PRECO.acompanhamento)} por="por mês" antes="Incluído no seu plano:" itens={ACOMPANHAMENTO}>
+          <Cartao escuro nome="Acompanhamento" chip="Seu plano" valor={precoCheio(PRECO.acompanhamento)} por="por mês" antes="Incluído no seu plano:" itens={ACOMPANHAMENTO}>
             <Link href="/plano" className="btn" style={{ width: "100%", background: "#FFFFFF", color: "#15171B" }}>Gerenciar assinatura</Link>
             {c.assinatura !== "cancelada" && <CancelarAssinatura ate={c.vale_ate ? diaDoMes(c.vale_ate) : ""} />}
           </Cartao>
@@ -83,14 +83,14 @@ export default async function Planos() {
         <Cartao
           nome="Diagnóstico completo"
           chip={comprou ? "Seu plano" : undefined}
-          valor={preco(PRECO.diagnostico)}
+          valor={precoCheio(PRECO.diagnostico)}
           por="uma vez"
           antes="Tudo do grátis, mais:"
           itens={["Últimos 30 dias, até 1.000 conversas", !comprou && parados > 1 ? `Os ${mil(parados)} com chance de marcar e a mensagem de cada um` : "Quem tem chance de marcar e a mensagem de cada um", "Motivos de perda e objeções lidos nas conversas", "Primeiro mês de acompanhamento grátis"]}
         >
           {comprou ? <Link href="/diagnostico" className="btn2" style={{ width: "100%" }}>Abrir diagnóstico</Link> : <Link href="/pagamento?produto=diagnostico" className="btn2" style={{ width: "100%" }}>Comprar diagnóstico</Link>}
         </Cartao>
-        <Cartao escuro nome="Acompanhamento" chip="Recomendado" valor={preco(PRECO.acompanhamento)} por="por mês" antes="Tudo do diagnóstico completo, mais:" itens={ACOMPANHAMENTO}>
+        <Cartao escuro nome="Acompanhamento" chip="Recomendado" valor={precoCheio(PRECO.acompanhamento)} por="por mês" antes="Tudo do diagnóstico completo, mais:" itens={ACOMPANHAMENTO}>
           {mesGratis ? <ComecarAcompanhamento mesGratis cartao={c.cartao && `${c.cartao.bandeira} final ${c.cartao.final}`} claro largo /> : <Link href="/pagamento?produto=acompanhamento" className="btn" style={{ width: "100%", background: "#FFFFFF", color: "#15171B" }}>Assinar</Link>}
         </Cartao>
       </div>

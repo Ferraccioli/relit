@@ -10,7 +10,8 @@ export type Pagamento = {
   id: string;
   clinica_id: string;
   produto: Produto | "gratis";
-  valor: number;
+  /** numeric(10,2): o driver devolve como texto. */
+  valor: string;
   metodo: "pix" | "cartao" | "boleto" | "credito" | null;
   estado: "pendente" | "pago" | "recusado" | "vencido";
   asaas_id: string | null;

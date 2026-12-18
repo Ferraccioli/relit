@@ -9,7 +9,7 @@ import { Enviar } from "@/components/Enviar";
 import { Tela } from "@/components/Tela";
 import { type Pagamento, faturas, temMesGratis } from "@/lib/cobranca.ts";
 import { BotaoAnalisar } from "@/components/Analisar";
-import { preco, precoCheio } from "@/lib/dinheiro.ts";
+import { precoCheio } from "@/lib/dinheiro.ts";
 import { lerDiagnostico, quemRetomar, resumir } from "@/lib/painel.ts";
 import { prepararGestao } from "@/lib/rotina.ts";
 import { analiseDe, lerNumeros, lerServicos, usoDoMes } from "@/lib/sincronia.ts";
@@ -96,7 +96,7 @@ async function Acompanhamento({ c, email, agora }: { c: Clinica; email: string; 
     <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
       <div className="panel col" style={{ gap: 28 }}>
         <SeuPlano nome="Acompanhamento" chip={chip} />
-        <Preco valor={preco(PRECO.acompanhamento)} por="por mês" lado={ate} sob={c.assinatura === "cancelada" ? "último dia de acesso" : c.assinatura === "recusada" ? "cobrança que não passou" : "próxima cobrança"} />
+        <Preco valor={precoCheio(PRECO.acompanhamento)} por="por mês" lado={ate} sob={c.assinatura === "cancelada" ? "último dia de acesso" : c.assinatura === "recusada" ? "cobrança que não passou" : "próxima cobrança"} />
         {c.assinatura === "cancelada" ? (
           <div className="row"><Enviar acao={manterPlano} feito="Plano mantido" className="btn">Manter o plano</Enviar></div>
         ) : (
@@ -128,7 +128,7 @@ async function DiagnosticoPago({ c, email, contas }: { c: Clinica; email: string
       <div style={{ display: "grid", gridTemplateColumns: "1.2fr 1fr", gap: 16 }}>
         <div className="panel col" style={{ gap: 24, justifyContent: "space-between" }}>
           <SeuPlano nome="Diagnóstico completo" chip={<span className="chip ok">Pago{pago?.pago_em ? ` em ${dataCurta(pago.pago_em)}` : ""}</span>} />
-          <Preco valor={preco(PRECO.diagnostico)} por="pagamento único" lado={d?.retrato ? `${mil(d.retrato.length)} conversas` : "Lendo as conversas"} sob={d ? `de ${diaDoMes(d.de)} a ${diaDoMes(d.ate)}` : ""} />
+          <Preco valor={precoCheio(PRECO.diagnostico)} por="pagamento único" lado={d?.retrato ? `${mil(d.retrato.length)} conversas` : "Lendo as conversas"} sob={d ? `de ${diaDoMes(d.de)} a ${diaDoMes(d.ate)}` : ""} />
           <div className="row"><Link href="/diagnostico" className="btn2">Abrir diagnóstico</Link></div>
         </div>
         <div className="panel col" style={{ gap: 20 }}>

@@ -1,7 +1,8 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
-import { PRECO_SITE } from "@/lib/tipos.ts";
+import { precoCheio } from "@/lib/dinheiro.ts";
+import { PRECO } from "@/lib/tipos.ts";
 import { Icone } from "./Icone";
 
 const PASSOS = [
@@ -45,7 +46,7 @@ const PERGUNTAS = [
   ["Quem vê as conversas? É seguro?", "Só as pessoas da clínica que você convidar. Os dados ficam separados por clínica, com criptografia, e a conexão é a oficial da Meta. A agência, se você autorizar, vê apenas números."],
   ["O potencial de retorno é garantido?", "Não. É uma estimativa em faixa, feita com os seus preços e com quantos pacientes costumam marcar. A conta fica aberta no relatório."],
   ["Vocês leem áudio e imagem?", "Por enquanto, só texto. Áudio, imagem e grupos ficam de fora, e o relatório mostra quantas conversas tinham áudio."],
-  ["Quanto custa?", `O diagnóstico grátis não tem custo. O diagnóstico completo custa ${PRECO_SITE.diagnostico}, com o 1º mês de acompanhamento grátis. O acompanhamento custa ${PRECO_SITE.acompanhamento} por mês.`],
+  ["Quanto custa?", `O diagnóstico grátis não tem custo. O diagnóstico completo custa ${precoCheio(PRECO.diagnostico)}, com o 1º mês de acompanhamento grátis. O acompanhamento custa ${precoCheio(PRECO.acompanhamento)} por mês.`],
   ["E se eu não contratar depois do grátis?", "Apagamos as conversas em [14] dias."],
 ];
 

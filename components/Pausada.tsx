@@ -1,6 +1,8 @@
 "use client";
 import { useState } from "react";
 import { pagarComCartao } from "@/acoes/pagamento";
+import { precoCheio } from "@/lib/dinheiro.ts";
+import { PRECO } from "@/lib/tipos.ts";
 import { JanelaCartao } from "./Cartao";
 import { Icone } from "./Icone";
 import { Ilustra } from "./Ilustra";
@@ -23,14 +25,14 @@ export function Pausada({ dia, mes, gestao, email }: { dia: string; mes: string;
             <>
               <div className="row" style={{ justifyContent: "space-between", padding: "18px 20px", borderRadius: 18, background: "#F2F2EF" }}>
                 <span style={{ fontSize: 15 }}>Acompanhamento · {mes}</span>
-                <span style={{ fontSize: 20, fontWeight: 500 }}>R$ 500,00</span>
+                <span style={{ fontSize: 20, fontWeight: 500 }}>{precoCheio(PRECO.acompanhamento)}</span>
               </div>
               <button type="button" className="btn" onClick={() => setAberta(true)}>Pagar agora</button>
             </>
           )}
         </div>
       </div>
-      {aberta && <JanelaCartao titulo="Reativar acompanhamento" sub={`Acompanhamento de ${mes}, R$ 500,00`} botao="Pagar R$ 500,00" inicial={{ email }} pagar={(d) => pagarComCartao("acompanhamento", d)} fechar={() => setAberta(false)} />}
+      {aberta && <JanelaCartao titulo="Reativar acompanhamento" sub={`Acompanhamento de ${mes}, ${precoCheio(PRECO.acompanhamento)}`} botao={`Pagar ${precoCheio(PRECO.acompanhamento)}`} inicial={{ email }} pagar={(d) => pagarComCartao("acompanhamento", d)} fechar={() => setAberta(false)} />}
     </main>
   );
 }
@@ -53,7 +55,7 @@ export function AvisoRecusado({ recusado, cartao, dias, mes, email }: { recusado
         {cartao ? `O ${cartao} foi recusado.` : "A cobrança do mês não passou."} A lista da recepção pausa {dias <= 0 ? "hoje" : dias === 1 ? "amanhã" : `em ${dias} dias`}.
       </span>
       <button type="button" className="btn" onClick={() => setAberta(true)} style={{ height: 40, padding: "0 18px", fontSize: 14 }}>Atualizar pagamento</button>
-      {aberta && <JanelaCartao titulo="Atualizar pagamento" sub={`Acompanhamento de ${mes}, R$ 500,00`} botao="Pagar R$ 500,00" inicial={{ email }} pagar={(d) => pagarComCartao("acompanhamento", d)} fechar={(ok) => (setAberta(false), ok && setPagou(true))} />}
+      {aberta && <JanelaCartao titulo="Atualizar pagamento" sub={`Acompanhamento de ${mes}, ${precoCheio(PRECO.acompanhamento)}`} botao={`Pagar ${precoCheio(PRECO.acompanhamento)}`} inicial={{ email }} pagar={(d) => pagarComCartao("acompanhamento", d)} fechar={(ok) => (setAberta(false), ok && setPagou(true))} />}
     </div>
   );
 }

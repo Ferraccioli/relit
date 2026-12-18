@@ -68,9 +68,7 @@ export type Numero = {
 
 export type Agencia = { id: string; nome: string; email: string };
 
-export const PRECO = { diagnostico: 800, acompanhamento: 500 } as const;
-/** Preços do site, como estão na prancha do canvas. As telas do produto usam PRECO. */
-export const PRECO_SITE = { diagnostico: "R$ 799,90", acompanhamento: "R$ 499,90" } as const;
+export const PRECO = { diagnostico: 799.9, acompanhamento: 499.9 } as const;
 export const LIMITE = { gratis: 100, completo: 1000, mes: 1500 } as const;
 /** Dias sem abrir o WhatsApp no celular até o aparelho conectado cair. */
 export const DIAS_SEM_ABRIR = 13;
