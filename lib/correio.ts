@@ -18,7 +18,7 @@ export async function enviar({ para, assunto, corpo, link, botao }: Carta) {
   const de = process.env.RESEND_DE;
   let enviado = false;
   if (chave && de) {
-    const html = `<div style="background:#EEEEEC;padding:40px 16px;font-family:Arial,sans-serif;color:#15171B"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:20px;padding:40px"><p style="font-size:22px;font-weight:500;margin:0 0 32px">relit</p>${corpo
+    const html = `<div style="background:#F3F3F1;padding:40px 16px;font-family:Arial,sans-serif;color:#15171B"><div style="max-width:560px;margin:0 auto;background:#fff;border-radius:20px;padding:40px"><p style="font-size:22px;font-weight:500;margin:0 0 32px">relit</p>${corpo
       .split("\n")
       .map((p) => `<p style="font-size:16px;line-height:1.6;margin:0 0 16px">${escapar(p)}</p>`)
       .join("")}${link ? `<p style="margin:24px 0 0"><a href="${link}" style="display:inline-block;background:#15171B;color:#fff;border-radius:999px;padding:14px 24px;text-decoration:none">${escapar(botao ?? "Abrir")}</a></p>` : ""}</div></div>`;

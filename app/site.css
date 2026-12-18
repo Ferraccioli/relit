@@ -1,6 +1,6 @@
 .s a{color:inherit;text-decoration:none}
 .s button{font-family:inherit;cursor:pointer}
-.s{font-family:var(--geist),sans-serif;color:#15171B;background:#EEEEEC;font-weight:400;min-height:100%}
+.s{font-family:var(--geist),sans-serif;color:#15171B;background:#F3F3F1;font-weight:400;min-height:100%}
 .s .wrap{max-width:1280px;margin:0 auto;padding:0 32px}
 .s .hl{color:#A0560E}
 .s .dark .hl{color:#FFC67A}

@@ -30,7 +30,7 @@ export default async function Teste() {
     ["Envio de e-mail", !!process.env.RESEND_API_KEY, "Sem domínio, as mensagens ficam só aqui embaixo."],
   ];
   return (
-    <div className="r" style={{ minHeight: "100vh", background: "#EEEEEC" }}>
+    <div className="r" style={{ minHeight: "100vh", background: "#F3F3F1" }}>
       <main className="col" style={{ maxWidth: 1120, margin: "0 auto", padding: "32px 40px 80px", gap: 24 }}>
         <div className="row" style={{ justifyContent: "space-between" }}>
           <h1 className="h2" style={{ fontSize: 32 }}>Painel de teste</h1>
