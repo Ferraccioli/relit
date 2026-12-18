@@ -1,12 +1,14 @@
 "use client";
 import Image from "next/image";
 import { useState } from "react";
+import { preco } from "@/lib/dinheiro.ts";
+import { PRECO } from "@/lib/tipos.ts";
 import { Icone } from "./Icone";
 
 const PASSOS = [
-  { titulo: "Conecte o WhatsApp", texto: "Crie a conta e leia o código do painel com o WhatsApp Business da recepção.", img: "conectar", alt: "Último passo do primeiro acesso: conectar o WhatsApp da clínica pelo código" },
-  { titulo: "O Relit lê o histórico", texto: "A prévia aparece enquanto ele lê. Avisamos na tela, com som, quando fica pronto.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia da receita a recuperar" },
-  { titulo: "A recepção pede a análise", texto: "Quando quiser: a lista em ordem de potencial e a mensagem pronta.", img: "recepcao-depois", alt: "Recepção no Relit depois de retomar a primeira paciente: faltam 7" },
+  { titulo: "Conecte o WhatsApp", texto: "Pelo caminho oficial da Meta, com o celular da clínica em mãos. Leva cerca de [30] minutos.", img: "conectar", alt: "Último passo do primeiro acesso: o código para conectar o WhatsApp aparece depois de criar a conta" },
+  { titulo: "Veja o diagnóstico grátis", texto: "Lemos as 100 conversas mais recentes e mostramos quem parou perto de marcar e quanto isso vale.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia do diagnóstico grátis" },
+  { titulo: "Retome quem vale mais", texto: "Quando quiser, a recepção pede uma análise nova, copia a mensagem e envia pelo WhatsApp da clínica.", img: "recepcao-depois", alt: "A tela da recepção no Relit, com quem retomar e a mensagem pronta" },
 ];
 
 export function ComoFunciona() {
@@ -25,20 +27,27 @@ export function ComoFunciona() {
           </button>
         ))}
       </div>
-      <div className="view">
+      <div className="view" style={{ flexDirection: "column", gap: 16 }}>
         <Image key={p.img} className="shot" src={`/img/tela-${p.img}.webp`} alt={p.alt} width={1440} height={900} sizes="(max-width: 1280px) 65vw, 800px" />
+        {passo === 2 && <span className="mut" style={{ fontSize: 14, alignSelf: "flex-start" }}>A tela da recepção. Dados fictícios. Quem envia a mensagem é sempre a clínica.</span>}
       </div>
     </div>
   );
 }
 
 const PERGUNTAS = [
-  ["Preciso trocar de número?", "Não. Você conecta o WhatsApp Business que a clínica já usa, pelo código em Aparelhos conectados. O número continua no mesmo celular."],
-  ["O Relit responde os pacientes?", "Quem responde é a recepção, do mesmo número de sempre. O Relit lê as conversas e diz quem retomar e o que escrever."],
-  ["Muda alguma coisa no meu WhatsApp?", "Listas de transmissão ficam só para leitura, mensagens temporárias desligam e o WhatsApp para Windows para de funcionar (o WhatsApp Web segue). O celular precisa abrir o WhatsApp pelo menos a cada 13 dias."],
-  ["Quem vê as conversas?", "A gestão vê tudo. A recepção vê a lista do dia. A agência vê só números, sem conversas, nomes ou telefones."],
-  ["Quanto tempo leva o diagnóstico?", "Depende de quantas conversas o número tem. O Relit recebe o histórico dos últimos 30 dias, analisa e avisa na tela quando o relatório fica pronto."],
-  ["Posso cancelar quando quiser?", "Pode, em Plano e cobrança, dentro de Mudar plano. O acompanhamento segue até o fim do mês pago."],
+  ["O que é o Relit?", "É uma plataforma de inteligência comercial para clínicas que atendem pelo WhatsApp. Ela lê as conversas, encontra os pacientes que quase marcaram e mostra à recepção quem retomar primeiro, com a mensagem pronta."],
+  ["Como saber quantos pacientes minha clínica deixa de agendar no WhatsApp?", "Contando as conversas em que o paciente pediu preço ou horário e não marcou. O diagnóstico grátis faz essa conta nas 100 conversas mais recentes e estima o potencial de retorno."],
+  ["Por que o paciente pede o preço e some?", "Na maioria das vezes, a conversa parou numa pergunta da clínica ou ninguém voltou a falar com ele depois do preço. O diagnóstico mostra o motivo de cada conversa, com o trecho que comprova."],
+  ["O Relit responde os pacientes?", "Não. Ele lê as conversas e sugere a mensagem. Quem envia é sempre a sua recepção, pelo WhatsApp da clínica."],
+  ["Preciso trocar de número, de CRM ou de sistema de agenda?", "Não. Você continua com o mesmo número, o mesmo WhatsApp Business e os mesmos sistemas."],
+  ["O Relit substitui a minha agência de marketing?", "Não. A agência segue cuidando dos anúncios e a recepção, do atendimento. O Relit mostra o que acontece entre os dois, para clínica e agência ajustarem juntas."],
+  ["Muda alguma coisa no meu WhatsApp?", "Cinco pontos, e mostramos todos antes de você conectar: listas de transmissão viram só leitura, mensagens temporárias são desligadas, aparelhos conectados entram de novo, a recepção usa o WhatsApp Web em vez do programa para Windows e o celular precisa abrir o aplicativo a cada 13 dias."],
+  ["Quem vê as conversas? É seguro?", "Só as pessoas da clínica que você convidar. Os dados ficam separados por clínica, com criptografia, e a conexão é a oficial da Meta. A agência, se você autorizar, vê apenas números."],
+  ["O potencial de retorno é garantido?", "Não. É uma estimativa em faixa, feita com os seus preços e com quantos pacientes costumam marcar. A conta fica aberta no relatório."],
+  ["Vocês leem áudio e imagem?", "Por enquanto, só texto. Áudio, imagem e grupos ficam de fora, e o relatório mostra quantas conversas tinham áudio."],
+  ["Quanto custa?", `O diagnóstico grátis não tem custo. O diagnóstico completo custa ${preco(PRECO.diagnostico)}, com o 1º mês de acompanhamento grátis. O acompanhamento custa ${preco(PRECO.acompanhamento)} por mês.`],
+  ["E se eu não contratar depois do grátis?", "Apagamos as conversas em [14] dias."],
 ];
 
 export function Perguntas() {
