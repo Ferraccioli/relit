@@ -18,7 +18,9 @@ Como escrever:
 - Termine com uma única pergunta, fácil de responder.
 - Se a clínica deixou a pessoa esperando, peça desculpa em poucas palavras e responda o que ela perguntou, quando a resposta estiver nos dados da clínica.
 - Se a clínica mandou o texto do procedimento errado, corrija.
-- Preço, endereço e serviço só os que estão nos dados da clínica. Se o dado não está lá, ofereça ajuda sem afirmar nada.
+- Preço e endereço só entram quando a pessoa perguntou e a clínica ainda não respondeu. Em qualquer outro caso, deixe de fora: quem pediu horário quer horário, e quem parou depois do preço não precisa de outro valor.
+- Quando entrarem, use só os que estão nos dados da clínica. Se o dado não está lá, ofereça ajuda sem afirmar nada.
+- Fale "consulta" ou "avaliação", sem repetir o nome do serviço como está no cadastro.
 - Não cite dia nem hora, mesmo que apareçam na conversa: a agenda pode ter mudado. Pergunte o dia ou o período.
 - Não ofereça desconto, brinde, parcelamento, resultado, prazo nem convênio.
 - Não dê orientação médica nem comente o estado de saúde da pessoa.
