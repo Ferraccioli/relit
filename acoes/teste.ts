@@ -6,6 +6,7 @@ import { json, sql } from "@/lib/banco.ts";
 import { confirmar } from "@/lib/cobranca.ts";
 import { enviar, origem } from "@/lib/correio.ts";
 import { montarDemonstracao } from "@/lib/demo.ts";
+import { abrirNumeroOficial } from "@/lib/oficial.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { usuarioAtual } from "@/lib/sessao.ts";
 import { notificar } from "@/lib/sincronia.ts";
@@ -59,6 +60,15 @@ export async function comecarDoZero() {
   await sql`insert into membros (clinica_id, usuario_id, papel) values (${c.id}, ${u.id}, 'gestao')`;
   revalidatePath("/", "layout");
   redirect("/comecar");
+}
+
+/** Endereço e token para colar na Dualhook. Pedir de novo troca os dois, até a Meta mandar o primeiro evento. */
+export async function gerarEndereco(): Promise<{ url: string; token: string } | { erro: string }> {
+  const { id } = await minhaClinica();
+  const chaves = await abrirNumeroOficial(id);
+  revalidatePath("/teste");
+  if (!chaves) return { erro: "Esta clínica já tem um número. Use Começar do zero e volte aqui." };
+  return { url: `${await origem()}/api/whatsapp/${chaves.rota}`, token: chaves.token };
 }
 
 export async function abrirClinica(id: string) {
@@ -147,6 +157,8 @@ export type Estado = keyof typeof ESTADOS;
 export async function forcarEstado(estado: Estado) {
   const { id, usuario } = await minhaClinica();
   if (!Object.hasOwn(ESTADOS, estado)) return;
+  // Alguns estados apagam conversas, e as de um número real não voltam.
+  if ((await sql`select 1 from numeros where clinica_id = ${id} and origem = 'oficial'`).length) return;
   await ESTADOS[estado](id, usuario.email);
   await trabalhar(id, 0);
   revalidatePath("/", "layout");

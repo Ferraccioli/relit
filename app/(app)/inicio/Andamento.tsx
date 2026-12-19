@@ -52,7 +52,7 @@ export function Andamento({ numero: n, leitura, erro, pronto, agora }: Props) {
       <Passo nome={n.origem === "arquivo" ? "Recebendo as conversas" : "Recebendo o histórico"} estado={recebido ? "feito" : n.historico === "recebendo" ? "agora" : "falhou"}>
         {n.historico === "recebendo" && (
           <>
-            <Barra parte={parte} texto={n.total ? `${Math.round(parte * 100)}% · ${mil(n.recebidas)} de ${mil(n.total)} conversas` : "Pedindo o histórico ao celular"} />
+            <Barra parte={parte} texto={!n.total ? "Pedindo o histórico ao celular" : n.origem === "oficial" ? `${n.recebidas}%` : `${Math.round(parte * 100)}% · ${mil(n.recebidas)} de ${mil(n.total)} conversas`} />
             <span className="row" style={{ gap: 8, alignItems: "flex-start", padding: "10px 12px", borderRadius: 12, background: "#FDF3E4", color: "#6A4210", fontSize: 14, lineHeight: 1.45 }}>
               <span style={{ display: "flex", paddingTop: 2 }}><Icone nome="celular" tam={16} /></span>
               Deixe o celular da clínica ligado e com internet até terminar.

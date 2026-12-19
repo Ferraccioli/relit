@@ -84,7 +84,7 @@ export async function receberNovas(n: Numero, c: Cenario, agora: Date) {
 }
 
 /** Texto que o WhatsApp põe na conversa de quem toca num anúncio. */
-const DE_ANUNCIO = /tenho interesse e queria mais informações/i;
+export const DE_ANUNCIO = /tenho interesse e queria mais informações/i;
 
 type Entrada = { chave: string; nome: string; anuncio?: boolean; telefone?: string | null; mensagens: (Mensagem & { leitura?: Leitura })[] };
 

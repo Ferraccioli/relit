@@ -1,9 +1,9 @@
 "use client";
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
-import { abrirClinica, autorizar, comecarDoZero, criarDemonstracao, desautorizar, type Estado, forcarEstado, verComo, verComoAgencia } from "@/acoes/teste";
+import { abrirClinica, autorizar, comecarDoZero, criarDemonstracao, desautorizar, type Estado, forcarEstado, gerarEndereco, verComo, verComoAgencia } from "@/acoes/teste";
 import { Icone } from "@/components/Icone";
-import { Anel, Botao, Campo } from "@/components/Pecas";
+import { Anel, Botao, Campo, Copiar } from "@/components/Pecas";
 
 const miudo = { height: 40, fontSize: 14 } as const;
 
@@ -64,6 +64,40 @@ export function Estados() {
         <div className="row" style={{ gap: 14 }} role="status">
           <span className="chip ok"><Icone nome="ok" tam={14} />{feito.nome}</span>
           <Link href={feito.para} className="btn3" style={{ height: 32, fontSize: 14 }}>Ver a tela</Link>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const Chave = ({ nome, valor }: { nome: string; valor: string }) => (
+  <div className="row" style={{ gap: 16, padding: "12px 0", borderTop: "1px solid #ECECE8" }}>
+    <div className="col" style={{ gap: 4, flex: 1, minWidth: 0 }}>
+      <span className="mut" style={{ fontSize: 14 }}>{nome}</span>
+      <span style={{ fontSize: 15, overflowWrap: "anywhere" }}>{valor}</span>
+    </div>
+    <Copiar texto={valor} estilo={miudo} icone>Copiar</Copiar>
+  </div>
+);
+
+/** Gera o endereço que recebe as conversas. Aparece uma vez: o banco só guarda o resumo. */
+export function Endereco({ jaTem }: { jaTem: boolean }) {
+  const [r, setR] = useState<Awaited<ReturnType<typeof gerarEndereco>> | null>(null);
+  const [ocupado, comecar] = useTransition();
+  return (
+    <div className="col" style={{ gap: 16, alignItems: "stretch" }}>
+      {r && "url" in r && (
+        <div className="col">
+          <Chave nome="Webhook URL" valor={r.url} />
+          <Chave nome="Verify token" valor={r.token} />
+          <span className="mut" style={{ fontSize: 14, paddingTop: 12 }}>Copie agora. Ao sair desta página, os dois somem.</span>
+        </div>
+      )}
+      {r && "erro" in r && <span role="alert" style={{ fontSize: 14, color: "#B3261E" }}>{r.erro}</span>}
+      {!(r && "url" in r) && (
+        <div className="row" style={{ gap: 14 }}>
+          <Botao type="button" ocupado={ocupado} onClick={() => comecar(async () => setR(await gerarEndereco()))}>{jaTem ? "Trocar o endereço" : "Gerar endereço e token"}</Botao>
+          {jaTem && <span className="mut" style={{ fontSize: 14 }}>O endereço atual para de valer.</span>}
         </div>
       )}
     </div>

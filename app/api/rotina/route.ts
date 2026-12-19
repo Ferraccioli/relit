@@ -98,6 +98,7 @@ async function apagarVencidos() {
     await sql`delete from numeros where clinica_id = ${id}`;
     await sql`delete from diagnosticos where clinica_id = ${id}`;
   }
+  await sql`delete from recebidos where criado_em < now() - interval '7 days'`;
   await sql`delete from notificacoes where criada_em < now() - interval '30 days'`;
   await sql`delete from links where expira_em < now() - interval '7 days'`;
   await sql`delete from emails where criado_em < now() - interval '30 days'`;

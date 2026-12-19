@@ -5,6 +5,7 @@ import { cache } from "react";
 import { sql } from "./banco.ts";
 import { girarAssinatura } from "./cobranca.ts";
 import { enviar } from "./correio.ts";
+import { esvaziarFila } from "./oficial.ts";
 import { acesso } from "./sessao.ts";
 import { analisar, cenarioDa, fecharDiagnosticos, lerClinica, lerEpisodios, lerNumeros, lerServicos, notificar, podeAnalisar, receberHistorico, receberNovas } from "./sincronia.ts";
 import { type Clinica, LIMITE } from "./tipos.ts";
@@ -29,6 +30,7 @@ export async function trabalhar(clinicaId: string, ritmo = 900) {
       await lerEpisodios(recentes.map((e) => e.id), clinica, servicos, renovar);
     };
     for (const n of await lerNumeros(clinicaId)) {
+      if (n.origem === "oficial") await esvaziarFila(n.id);
       if (n.origem !== "simulado") continue;
       if (n.historico === "recebendo") await receberHistorico(n, cenario, ritmo, lerChegadas);
       else if (n.conectado && (n.historico === "completo" || n.sem_historico_em)) await receberNovas(n, cenario, new Date());

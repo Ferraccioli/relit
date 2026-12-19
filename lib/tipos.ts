@@ -52,7 +52,7 @@ export type Numero = {
   clinica_id: string;
   telefone: string;
   rotulo: string;
-  origem: "simulado" | "arquivo";
+  origem: "simulado" | "arquivo" | "oficial";
   semente: string;
   historico_dias: number;
   conectado: boolean;
@@ -64,6 +64,13 @@ export type Numero = {
   recebidas: number;
   sem_historico_em: Date | null;
   ate: Date | null;
+  /** Só no número oficial: ids da Meta, e quando ela conferiu o endereço e mandou o último evento. */
+  waba_id: string | null;
+  telefone_id: string | null;
+  verificado_em: Date | null;
+  ultimo_evento_em: Date | null;
+  historico_em: Date | null;
+  automaticos: string[];
 };
 
 export type Agencia = { id: string; nome: string; email: string };

@@ -131,6 +131,9 @@ export async function tentarLeitura() {
 /** Histórico recusado no celular: apaga o número e volta ao código. */
 export async function conectarOutraVez() {
   const { clinica } = await gestao();
+  // O endereço que a Meta usa continua valendo: a clínica refaz a conexão na Dualhook e o histórico volta por ele.
+  const [oficial] = await sql`update numeros set historico = 'recebendo' where clinica_id = ${clinica.id} and origem = 'oficial' and historico = 'recusado' returning id`;
+  if (oficial) redirect("/inicio");
   await sql`delete from numeros where clinica_id = ${clinica.id} and historico = 'recusado'`;
   await sql`update clinicas set passo = 2 where id = ${clinica.id}`;
   redirect("/comecar");
@@ -151,7 +154,7 @@ export async function desconectar(numeroId: string) {
 /** Liga o número de novo. O que chegou enquanto estava fora entra na próxima sincronização. */
 export async function reconectar(numeroId: string) {
   const { clinica } = await gestao();
-  await sql`update numeros set conectado = true, aberto_em = now() where id = ${numeroId} and clinica_id = ${clinica.id}`;
+  await sql`update numeros set conectado = true, aberto_em = now() where id = ${numeroId} and clinica_id = ${clinica.id} and (origem <> 'oficial' or telefone_id is not null)`;
   after(() => trabalhar(clinica.id, 0));
   revalidatePath("/", "layout");
 }

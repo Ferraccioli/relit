@@ -1,13 +1,13 @@
 "use client";
 import { useState, useTransition } from "react";
-import { desconectar, registrarInteresse } from "@/acoes/clinica";
+import { desconectar, reconectar, registrarInteresse } from "@/acoes/clinica";
 import { EnviarArquivo } from "@/components/EnviarArquivo";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
 import { Botao, Janela } from "@/components/Pecas";
 import { JanelaCodigo } from "@/components/Reconectar";
 
-type Numero = { id: string; telefone: string; rotulo: string; origem: "simulado" | "arquivo"; conectado: boolean; desde: string; conversas: number; lidas: string; dias: number };
+type Numero = { id: string; telefone: string; rotulo: string; origem: "simulado" | "arquivo" | "oficial"; conectado: boolean; desde: string; conversas: number; lidas: string; dias: number };
 const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 const cartao = { gap: 20, padding: 24, borderRadius: 20, background: "#F7F7F5" } as const;
 
@@ -18,6 +18,8 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
   const [enviado, setEnviado] = useState(false);
   const [ocupado, comecar] = useTransition();
   const um = numeros.length === 1 ? numeros[0] : null;
+  // O número real não lê código aqui: volta a valer o endereço que a Meta já usa.
+  const reconectarNumero = (n: Numero) => (n.origem === "oficial" ? comecar(() => reconectar(n.id)) : setVoltar(n.id));
   const ligados = numeros.filter((n) => n.conectado).length;
   const celular = (
     <div className="avatar" style={{ width: 52, height: 52, background: "#FFFFFF" }}>
@@ -36,7 +38,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
           </div>
         </div>
       )}
-      {um?.origem === "simulado" && (
+      {um && um.origem !== "arquivo" && (
         <>
           <div className="row" style={cartao}>
             {celular}
@@ -49,7 +51,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
             ) : (
               <div className="row" style={{ gap: 14 }}>
                 <span className="chip bad"><Icone nome="desconectado" tam={14} />Desconectado</span>
-                <button type="button" className="btn" onClick={() => setVoltar(um.id)} style={{ height: 44, fontSize: 14 }}>Conectar de novo</button>
+                <button type="button" className="btn" onClick={() => reconectarNumero(um)} style={{ height: 44, fontSize: 14 }}>Conectar de novo</button>
               </div>
             )}
           </div>
@@ -89,7 +91,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
                 </div>
                 <div className="k"><b>{n.conversas.toLocaleString("pt-BR")}</b><span>conversas</span></div>
                 <div className="k"><b>{n.lidas}</b><span>analisadas</span></div>
-                {n.origem === "simulado" && (
+                {n.origem !== "arquivo" && (
                   <div className="col" style={{ gap: 6, justifySelf: "end", alignItems: "flex-end" }}>
                     {n.conectado ? (
                       <>
@@ -99,7 +101,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
                     ) : (
                       <>
                         <span className="chip bad"><Icone nome="desconectado" tam={14} />Desconectado</span>
-                        <button type="button" className="btn3" onClick={() => setVoltar(n.id)} style={{ height: 32, fontSize: 14 }}>Conectar de novo</button>
+                        <button type="button" className="btn3" onClick={() => reconectarNumero(n)} style={{ height: 32, fontSize: 14 }}>Conectar de novo</button>
                       </>
                     )}
                   </div>
@@ -119,7 +121,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
       <div className="row" style={{ gap: 10, paddingTop: 8 }}>
         <button type="button" className="btn2" onClick={() => (setPedir(true), setEnviado(pediu))}><Icone nome="mais" tam={16} />{um ? "Conectar outro número" : "Pedir mais um número"}</button>
         <span style={{ flex: 1 }} />
-        {um?.origem === "simulado" && um.conectado && <button type="button" className="btn3 danger" onClick={() => setTirar(um)} style={{ textDecorationColor: "#E9B4AE" }}>Desconectar</button>}
+        {um && um.origem !== "arquivo" && um.conectado && <button type="button" className="btn3 danger" onClick={() => setTirar(um)} style={{ textDecorationColor: "#E9B4AE" }}>Desconectar</button>}
       </div>
       {voltar && <JanelaCodigo titulo="Conectar o WhatsApp" numeroId={voltar} fechar={() => setVoltar(null)} />}
       {tirar && (
