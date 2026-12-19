@@ -14,6 +14,7 @@ import { trabalhar } from "@/lib/rotina.ts";
 import { novoToken, resumo } from "@/lib/senha.ts";
 import { agenciaDa } from "@/lib/agencia.ts";
 import { acesso, type Acesso, fecharSessao, usuarioAtual } from "@/lib/sessao.ts";
+import { esquecerProntas } from "@/lib/sincronia.ts";
 import type { Agencia, Numero, TipoAviso } from "@/lib/tipos.ts";
 import type { Retorno } from "./conta.ts";
 
@@ -37,12 +38,15 @@ async function gestao(): Promise<Acesso> {
 
 async function gravarServicos(clinicaId: string, servicos: z.infer<typeof Servicos>) {
   await sql.begin(async (t) => {
+    const antes = await t<{ nome: string; preco: number }[]>`select nome, preco from servicos where clinica_id = ${clinicaId} order by ordem`;
     const ids = servicos.flatMap((s) => (s.id ? [s.id] : []));
     await t`delete from servicos where clinica_id = ${clinicaId} and id <> all(${ids}::uuid[])`;
     for (const [ordem, s] of servicos.entries()) {
       if (s.id) await t`update servicos set nome = ${s.nome}, preco = ${s.preco}, taxa = ${s.taxa}, cirurgia = ${s.cirurgia}, ordem = ${ordem} where id = ${s.id} and clinica_id = ${clinicaId}`;
       else await t`insert into servicos (clinica_id, nome, preco, taxa, cirurgia, ordem) values (${clinicaId}, ${s.nome}, ${s.preco}, ${s.taxa}, ${s.cirurgia}, ${ordem})`;
     }
+    const iguais = antes.length === servicos.length && antes.every((a, i) => a.nome === servicos[i].nome && a.preco === servicos[i].preco);
+    if (!iguais) await esquecerProntas(t, clinicaId);
   });
 }
 

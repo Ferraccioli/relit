@@ -30,13 +30,17 @@ test("texto que inventa ou expõe é recusado", () => {
   ]) assert.equal(recusa(t), por, t);
 });
 
-test("a IA recebe só o fim da conversa, mascarado, sem resposta automática e com o modelo", () => {
+test("a IA recebe o histórico inteiro com datas, mascarado, sem resposta automática, com o serviço e o modelo", () => {
   const ms: Mensagem[] = Array.from({ length: 20 }, (_, i) => ({ de: i % 2 ? "clinica" : "contato", em: new Date(2026, 11, 1, 10, i), texto: `fala ${i}` }));
   ms.push({ de: "clinica", em: new Date(2026, 11, 1, 11), texto: "Estamos fechados", automatica: true }, { de: "contato", em: new Date(2026, 11, 1, 12), texto: "Sou a Joana, quanto é a catarata? CPF 123.456.789-09" });
-  const { analise } = lerEpisodio(ms, CLINICA, SERVICOS);
-  const t = conversaParaIa({ contato: "Joana Prado", atendentes: [], mensagens: ms, analise }, CLINICA, new Date(2026, 11, 2));
-  assert.doesNotMatch(t, /Joana|123\.456|Estamos fechados|fala 6\b|\{oi\}|Aqui é da/);
+  ms.unshift({ de: "contato", em: new Date(2026, 8, 1, 10), texto: "Sou a Joana, quero consulta para minha mãe" });
+  const { analise, servico_id } = lerEpisodio(ms, CLINICA, SERVICOS);
+  assert.equal(servico_id, "c");
+  const t = conversaParaIa({ contato: "Joana Prado", atendentes: [], mensagens: ms, analise, servico: "Cirurgia de catarata" }, CLINICA, new Date(2026, 11, 2));
+  assert.doesNotMatch(t, /Joana|123\.456|Estamos fechados|\{oi\}|Aqui é da/);
+  assert.match(t, /\(1º de setembro, há \d+ dias\)\nPaciente: .*minha mãe\n\(1º de dezembro, ontem\)\nPaciente: fala 0\n/);
   assert.match(t, /fala 19/);
+  assert.match(t, /assunto: Cirurgia de catarata/);
   assert.match(t, /Modelo: Recebemos seus dados, desculpe a demora\./);
   assert.match(dadosDaClinica(CLINICA, SERVICOS, ["menos formal"]), /R\$ 4\.000[\s\S]*menos formal/);
 });

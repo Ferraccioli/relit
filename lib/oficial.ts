@@ -7,7 +7,7 @@ import { ultimaDe } from "./leitura.ts";
 import { type Mensagem, primeiraResposta, separarEpisodios } from "./motor.ts";
 import { mascaraTelefone } from "./nomes.ts";
 import { novoToken, resumo } from "./senha.ts";
-import { notificar } from "./sincronia.ts";
+import { esquecerProntas, notificar } from "./sincronia.ts";
 import { DIA } from "./tempo.ts";
 import type { Numero } from "./tipos.ts";
 import { textosAutomaticos, veioDeAnuncio } from "./whatsapp.ts";
@@ -191,8 +191,11 @@ async function refazer(t: TransactionSql, n: Numero, ids: string[], mudar: (id: 
   const episodios = [];
   const mover: { id: string; inicio: Date }[] = [];
   const tirar: string[] = [];
+  const andaram: string[] = [];
   for (const id of ids) {
-    const atuais = mudar(id, mensagens.filter((m) => m.conversa_id === id).map(({ wamid, de, em, texto, automatica }) => ({ wamid, de, em, texto, automatica })));
+    const antes = mensagens.filter((m) => m.conversa_id === id).map(({ wamid, de, em, texto, automatica }) => ({ wamid, de, em, texto, automatica }));
+    const atuais = mudar(id, antes);
+    if (atuais.length !== antes.length || atuais.some((m, i) => m.texto !== antes[i].texto)) andaram.push(id);
     linhas.push(...atuais.map((m, ordem) => ({ conversa_id: id, ordem, wamid: m.wamid, de: m.de, em: m.em, texto: m.texto, automatica: m.automatica ?? false })));
     const acerto = acertarEpisodios(gravados.filter((g) => g.conversa_id === id), atuais);
     mover.push(...acerto.mover);
@@ -207,6 +210,7 @@ async function refazer(t: TransactionSql, n: Numero, ids: string[], mudar: (id: 
     await t`insert into episodios ${sql(episodios.slice(i, i + 2000))} on conflict (conversa_id, inicio) do update set
       primeira_resposta_em = excluded.primeira_resposta_em, ultima_em = excluded.ultima_em, ultima_de = excluded.ultima_de, mensagens = excluded.mensagens`;
   }
+  if (andaram.length) await esquecerProntas(t, n.clinica_id, andaram);
 }
 
 /**

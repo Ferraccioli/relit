@@ -1,4 +1,5 @@
 import "server-only";
+import type { TransactionSql } from "postgres";
 import { json, sql } from "./banco.ts";
 import { preco } from "./dinheiro.ts";
 import { type Cenario, continuar, type ConversaFicticia, conversasDoDia, diaDaChave, type Leitura } from "./gerador.ts";
@@ -240,6 +241,12 @@ export async function montarLista(clinica: Clinica, servicos: Servico[], agora: 
     .filter((ep) => parou(ep) && ep.analise!.mensagem)
     .map((ep) => ({ clinica_id: clinica.id, episodio_id: ep.id, mensagens: ep.mensagens, mensagem: ep.analise!.pronta ?? "", chance: ep.analise!.chance, valor: valorDoPaciente(ep.servico_id, servicos), entrou_em: agora }));
   if (novos.length) await sql`insert into itens ${sql(novos)} on conflict do nothing`;
+}
+
+/** Apaga as mensagens prontas que ficaram velhas: a conversa andou ou a clínica mudou os serviços. Quem precisar pede de novo. */
+export async function esquecerProntas(t: typeof sql | TransactionSql, clinicaId: string, conversas?: string[]) {
+  const ids = (await t<{ id: string }[]>`update episodios set analise = analise - 'pronta' where clinica_id = ${clinicaId} and analise ? 'pronta' ${conversas ? t`and conversa_id = any(${conversas}::uuid[])` : t``} returning id`).map((e) => e.id);
+  if (ids.length) await t`update itens set mensagem = '' where estado = 'aberto' and episodio_id = any(${ids}::uuid[])`;
 }
 
 /** Faz a análise que alguém pediu: lê as conversas novas, vê como terminaram as retomadas e refaz a lista. */
