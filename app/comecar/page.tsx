@@ -20,7 +20,6 @@ export default async function Comecar() {
     <Passos
       passo={Math.min(c?.passo ?? 0, 2)}
       sobre={{ nome: c?.nome ?? "", cnpj: c?.cnpj ?? "", cidade: c?.cidade ?? "", especialidade: c?.especialidade ?? "Oftalmologia" }}
-      iaLigada={!!process.env.ANTHROPIC_API_KEY}
     />
   );
 }

@@ -31,11 +31,7 @@ function preparar(lidas: ConversaLida[], clinica: string): ConversaEnviada[] {
     const outro = c.mensagens.find((m) => m.autor !== clinica)?.autor;
     return { contato: c.contato || outro || `Contato ${i + 1}`, mensagens: c.mensagens.slice(-5000).map((m) => ({ de: m.autor === clinica ? ("clinica" as const) : ("contato" as const), em: m.em.getTime(), texto: m.texto.slice(0, 5000), automatica: false })) };
   });
-  const primeiras = com.map((c) => {
-    const i = c.mensagens.findIndex((m) => m.de === "clinica");
-    return i > 0 ? { m: c.mensagens[i], atrasoMs: c.mensagens[i].em - c.mensagens[0].em, texto: c.mensagens[i].texto } : null;
-  });
-  const automaticos = textosAutomaticos(primeiras.filter((p) => p !== null));
+  const automaticos = textosAutomaticos(com.map((c) => c.mensagens));
   for (const c of com) for (const m of c.mensagens) if (m.de === "clinica" && automaticos.has(m.texto)) m.automatica = true;
   return com;
 }

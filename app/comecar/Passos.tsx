@@ -14,7 +14,7 @@ const NOMES = ["Clínica", "Antes de conectar", "Conectar"];
 const MUDA = ["Listas de transmissão viram só leitura", "Mensagens temporárias e de visualização única desligam", "Aparelhos conectados saem e precisam entrar de novo", "O WhatsApp para Windows para de funcionar: use o WhatsApp Web", "O WhatsApp precisa ser aberto no celular pelo menos a cada 13 dias"];
 const espera = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type Props = { passo: number; sobre: { nome: string; cnpj: string; cidade: string; especialidade: string }; iaLigada: boolean };
+type Props = { passo: number; sobre: { nome: string; cnpj: string; cidade: string; especialidade: string } };
 
 export function Passos(p: Props) {
   const { push } = useRouter();
@@ -122,7 +122,7 @@ export function Passos(p: Props) {
                 <Codigo tam={220} ler={conectar} />
                 <div className="col" style={{ gap: 14, paddingTop: 24, borderTop: "1px solid #ECECE8" }}>
                   <span className="h3">Ou use conversas reais</span>
-                  {p.iaLigada ? <EnviarArquivo /> : <span className="sub" style={{ fontSize: 15 }}>A leitura de conversas reais ainda não foi ligada neste ambiente.</span>}
+                  <EnviarArquivo />
                 </div>
               </>
             )}

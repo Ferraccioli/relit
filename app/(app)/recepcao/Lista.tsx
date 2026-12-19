@@ -209,7 +209,7 @@ function Serve({ id, nota: inicial }: { id: string; nota: Item["nota"] }) {
           <button key={n} type="button" className={nota === n ? "redondo on" : "redondo"} aria-label={rotulo} title={rotulo} aria-pressed={nota === n} onClick={() => avaliar(n)}><Icone nome={icone} tam={18} /></button>
         ))}
         <button type="button" className="act" aria-expanded={escrevendo} onClick={() => setEscrevendo(!escrevendo)}>Escrever</button>
-        <span className="mut" role="status" style={{ fontSize: 13 }}>{nota && "Obrigado, isso ensina as próximas mensagens"}</span>
+        <span className="mut" role="status" style={{ fontSize: 13 }}>{nota && "Obrigado, sua nota ficou guardada"}</span>
       </div>
       {escrevendo && <input className="opina" type="text" maxLength={500} value={texto} onChange={(e) => setTexto(e.target.value)} onBlur={guardar} onKeyDown={(e) => e.key === "Enter" && guardar()} aria-label="O que mudaria na mensagem" placeholder="O que faltou ou o que você mudaria?" />}
     </div>

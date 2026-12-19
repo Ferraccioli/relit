@@ -3,13 +3,14 @@ import { randomUUID } from "node:crypto";
 import type { TransactionSql } from "postgres";
 import { sql } from "./banco.ts";
 import { acertarEpisodios, type Contato, type Evento, type Guardada, juntarMensagens, lerEvento, type MensagemRecebida } from "./evento.ts";
-import { primeiraResposta, separarEpisodios } from "./motor.ts";
+import { ultimaDe } from "./leitura.ts";
+import { type Mensagem, primeiraResposta, separarEpisodios } from "./motor.ts";
 import { mascaraTelefone } from "./nomes.ts";
 import { novoToken, resumo } from "./senha.ts";
-import { DE_ANUNCIO, notificar } from "./sincronia.ts";
+import { notificar } from "./sincronia.ts";
 import { DIA } from "./tempo.ts";
 import type { Numero } from "./tipos.ts";
-import { textosAutomaticos } from "./whatsapp.ts";
+import { textosAutomaticos, veioDeAnuncio } from "./whatsapp.ts";
 
 // Número real pela API oficial da Meta. O histórico vem uma vez só e sem reenvio: o evento entra na fila antes de ser lido.
 
@@ -133,7 +134,7 @@ async function gravarMensagens(t: TransactionSql, n: Numero, recebidas: Mensagem
   for (let i = 0; i < grupos.length; i += 200) {
     const novas = new Map<string, Guardada[]>();
     for (const [conversaId, ms] of await acharConversas(t, n, grupos.slice(i, i + 200))) {
-      novas.set(conversaId, [...(novas.get(conversaId) ?? []), ...ms.map((m) => ({ wamid: m.wamid, de: m.de, em: m.em, texto: m.texto, automatica: m.de === "clinica" && n.automaticos.includes(m.texto) }))]);
+      novas.set(conversaId, [...(novas.get(conversaId) ?? []), ...ms.map((m) => ({ wamid: m.wamid, de: m.de, em: m.em, texto: m.texto, automatica: m.de === "clinica" && (n.automaticos.includes(m.texto) || veioDeAnuncio(m.texto)) }))]);
     }
     await refazer(t, n, [...novas.keys()], (id, antes) => juntarMensagens(antes, novas.get(id)!));
   }
@@ -151,7 +152,7 @@ async function acharConversas(t: TransactionSql, n: Numero, grupos: MensagemRece
     const usuario = ms.find((m) => m.usuario)?.usuario ?? null;
     const telefone = ms.find((m) => m.telefone)?.telefone ?? null;
     const perfil = ms.findLast((m) => m.nome)?.nome ?? null;
-    const anuncio = ms.some((m) => m.anuncio || (m.de === "contato" && DE_ANUNCIO.test(m.texto)));
+    const anuncio = ms.some((m) => m.anuncio || veioDeAnuncio(m.texto));
     const provisorio = telefone ? semPais(telefone) : "Contato sem telefone";
     const achada = existentes.find((c) => (usuario && c.usuario_wa === usuario) || (telefone && c.telefone === telefone));
     if (achada) {
@@ -196,7 +197,7 @@ async function refazer(t: TransactionSql, n: Numero, ids: string[], mudar: (id: 
     const acerto = acertarEpisodios(gravados.filter((g) => g.conversa_id === id), atuais);
     mover.push(...acerto.mover);
     tirar.push(...acerto.tirar);
-    for (const b of separarEpisodios(atuais)) episodios.push({ clinica_id: n.clinica_id, conversa_id: id, inicio: b[0].em, primeira_resposta_em: primeiraResposta(b), ultima_em: b[b.length - 1].em, ultima_de: b[b.length - 1].de, mensagens: b.length });
+    for (const b of separarEpisodios(atuais)) episodios.push({ clinica_id: n.clinica_id, conversa_id: id, inicio: b[0].em, primeira_resposta_em: primeiraResposta(b), ultima_em: b[b.length - 1].em, ultima_de: ultimaDe(b), mensagens: b.length });
   }
   await t`delete from mensagens where conversa_id = any(${ids}::uuid[])`;
   for (let i = 0; i < linhas.length; i += 2000) await t`insert into mensagens ${sql(linhas.slice(i, i + 2000))}`;
@@ -214,17 +215,12 @@ async function refazer(t: TransactionSql, n: Numero, ids: string[], mudar: (id: 
  */
 async function fecharHistorico(t: TransactionSql, n: Numero) {
   if (n.historico !== "recebendo" || n.total !== 100 || n.recebidas < 100 || Date.now() - n.historico_em!.getTime() < ASSENTAR) return false;
-  const pares = await t<{ atrasoMs: number; texto: string }[]>`
-    select (extract(epoch from k.em - p.em) * 1000)::float8 as "atrasoMs", k.texto from conversas c
-      cross join lateral (select em from mensagens where conversa_id = c.id and de = 'contato' order by ordem limit 1) p
-      cross join lateral (select em, texto from mensagens where conversa_id = c.id and de = 'clinica' and em >= p.em order by ordem limit 1) k
-    where c.numero_id = ${n.id}`;
-  const automaticos = [...textosAutomaticos(pares)].filter((x) => x !== "[mídia]");
+  const ids = (await t<{ id: string }[]>`select id from conversas where numero_id = ${n.id}`).map((c) => c.id);
+  const mensagens = await t<{ conversa_id: string; de: Mensagem["de"]; em: Date; texto: string }[]>`select conversa_id, de, em, texto from mensagens where conversa_id = any(${ids}::uuid[]) order by conversa_id, ordem`;
+  const automaticos = [...textosAutomaticos([...Map.groupBy(mensagens, (m) => m.conversa_id).values()].map((ms) => ms.map((m) => ({ ...m, em: m.em.getTime() }))))];
   if (automaticos.length) {
-    await t`update mensagens m set automatica = true from conversas c where c.id = m.conversa_id and c.numero_id = ${n.id} and m.de = 'clinica' and m.texto = any(${automaticos})`;
-    await t`
-      update episodios e set primeira_resposta_em = (select min(m.em) from mensagens m where m.conversa_id = e.conversa_id and m.de = 'clinica' and not m.automatica and m.em between e.inicio and e.ultima_em)
-      from conversas c where c.id = e.conversa_id and c.numero_id = ${n.id}`;
+    const marcar = (_: string, antes: Guardada[]) => antes.map((m) => ({ ...m, automatica: m.automatica || (m.de === "clinica" && automaticos.includes(m.texto)) }));
+    for (let i = 0; i < ids.length; i += 200) await refazer(t, n, ids.slice(i, i + 200), marcar);
   }
   await t`delete from agenda where numero_id = ${n.id}`;
   await t`

@@ -81,7 +81,7 @@ export function Andamento({ numero: n, leitura, erro, pronto, agora }: Props) {
       <Passo nome="Analisando as conversas" estado={pronto ? "feito" : erro ? "falhou" : recebido && !esperando ? "agora" : "espera"}>
         {erro ? (
           <>
-            <span className="sub" style={texto}>{erro === "sem-ia" ? "A leitura de conversas reais ainda não foi ligada neste ambiente." : "Parte das conversas não pôde ser lida agora."}</span>
+            <span className="sub" style={texto}>Parte das conversas não pôde ser lida agora.</span>
             <form action={tentarLeitura}>
               <button className="btn" style={miudo}><Icone nome="recarregar" tam={16} />Tentar de novo</button>
             </form>

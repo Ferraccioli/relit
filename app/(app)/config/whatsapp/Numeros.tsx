@@ -11,7 +11,7 @@ type Numero = { id: string; telefone: string; rotulo: string; origem: "simulado"
 const dias = (n: number) => (n === 1 ? "1 dia" : `${n} dias`);
 const cartao = { gap: 20, padding: 24, borderRadius: 20, background: "#F7F7F5" } as const;
 
-export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; email: string; pediu: boolean; ia: boolean }) {
+export function Numeros({ numeros, email, pediu }: { numeros: Numero[]; email: string; pediu: boolean }) {
   const [tirar, setTirar] = useState<Numero | null>(null);
   const [voltar, setVoltar] = useState<string | null>(null);
   const [pedir, setPedir] = useState(false);
@@ -116,7 +116,7 @@ export function Numeros({ numeros, email, pediu, ia }: { numeros: Numero[]; emai
           <span className="h3">Enviar conversas por arquivo</span>
           <span className="mut" style={{ fontSize: 14 }}>No WhatsApp: abra a conversa, toque em Exportar conversa e escolha sem mídia.</span>
         </div>
-        {ia ? <EnviarArquivo /> : <span className="sub" style={{ fontSize: 15 }}>A leitura de conversas reais ainda não foi ligada neste ambiente.</span>}
+        <EnviarArquivo />
       </div>
       <div className="row" style={{ gap: 10, paddingTop: 8 }}>
         <button type="button" className="btn2" onClick={() => (setPedir(true), setEnviado(pediu))}><Icone nome="mais" tam={16} />{um ? "Conectar outro número" : "Pedir mais um número"}</button>

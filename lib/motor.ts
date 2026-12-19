@@ -114,11 +114,20 @@ export function diasUteisDepois(de: Date, ate: Date, e: Expediente) {
 export function separarEpisodios<M extends Mensagem>(mensagens: M[]): M[][] {
   const blocos: M[][] = [];
   let anterior: M | null = null;
+  // A saudação automática do anúncio chega junto com a primeira mensagem, às vezes antes dela: espera para saber de que episódio é.
+  let automaticas: M[] = [];
   for (const m of mensagens) {
+    if (m.automatica) {
+      automaticas.push(m);
+      continue;
+    }
     if (!anterior || (m.de === "contato" && m.em.getTime() - anterior.em.getTime() >= SILENCIO)) blocos.push([]);
+    else blocos[blocos.length - 1].push(...automaticas);
+    automaticas = [];
     blocos[blocos.length - 1].push(m);
     anterior = m;
   }
+  if (anterior) blocos[blocos.length - 1].push(...automaticas.filter((m) => m.em.getTime() - anterior!.em.getTime() < SILENCIO));
   return blocos.filter((b) => b[0].de === "contato");
 }
 

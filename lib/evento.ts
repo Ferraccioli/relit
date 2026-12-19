@@ -35,7 +35,7 @@ type Bruta = {
   button?: { text?: string };
   interactive?: { list_reply?: { title?: string }; button_reply?: { title?: string } };
   unsupported?: { type?: string };
-  referral?: object;
+  referral?: { headline?: string; body?: string };
   edit?: { original_message_id?: string; message?: Bruta };
   revoke?: { original_message_id?: string };
 } & Record<string, unknown>;
@@ -78,6 +78,9 @@ export function lerEvento(corpo: unknown): Evento | null {
     const texto = textoDe(m);
     const em = new Date(Number(m.timestamp) * 1000);
     if (texto === null || !m.id || Number.isNaN(em.getTime()) || (!quem.telefone && !quem.usuario)) return;
+    // O anúncio entra como a saudação automática que o WhatsApp mostra no celular: às vezes só ele diz qual é o serviço.
+    const anuncio = [m.referral?.headline, m.referral?.body].filter(Boolean).join(". ").replaceAll("\0", "");
+    if (anuncio) e.mensagens.push({ ...quem, wamid: `${m.id}:anuncio`, nome, de: "clinica", em, texto: `Anúncio: ${anuncio}`, anuncio: true, peloCelular: false });
     e.mensagens.push({ ...quem, wamid: m.id, nome, de, em, texto, anuncio: !!m.referral, peloCelular });
   };
 

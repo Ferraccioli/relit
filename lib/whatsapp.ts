@@ -8,7 +8,7 @@ export type ConversaLida = { contato: string; mensagens: (Pick<Mensagem, "em" | 
 const IPHONE = /^\u200e?\[(\d{1,2})\/(\d{1,2})\/(\d{2,4}),? (\d{1,2}):(\d{2})(?::\d{2})?\] ([^:]+): ([\s\S]*)$/;
 const ANDROID = /^\u200e?(\d{1,2})\/(\d{1,2})\/(\d{2,4}),? (\d{1,2}):(\d{2}) - ([^:]+): ([\s\S]*)$/;
 const INICIO = /^\u200e?(?:\[\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d{2}|\d{1,2}\/\d{1,2}\/\d{2,4},? \d{1,2}:\d{2} - )/;
-const AVISO = /criptografia de ponta a ponta|código de segurança|mensagem foi apagada|apagou esta mensagem|você apagou|ligação de voz|chamada de voz|chamada de vídeo|conta comercial|mensagens temporárias|bloqueou este contato|usa um serviço seguro/i;
+const AVISO = /criptografia de ponta a ponta|código de segurança|mensagem foi apagada|^mensagem apagada$|apagou esta mensagem|você apagou|ligação de voz|chamada de voz|chamada de vídeo|conta comercial|mensagens temporárias|bloqueou este contato|usa um serviço seguro/i;
 const MIDIA = /(?:áudio|imagem|vídeo|figurinha|documento|gif|contato) ocult[oa]|<mídia oculta>|<arquivo de mídia oculto>|<anexado:|\(arquivo anexado\)/i;
 
 /** Lê o texto de uma conversa. Aviso do sistema sai; áudio, foto e documento viram "[mídia]", sem o conteúdo. */
@@ -47,14 +47,36 @@ export function autorDaClinica(conversas: ConversaLida[]) {
   return ordem[0][0];
 }
 
+/** Cabeçalho que o WhatsApp põe na saudação de quem tocou num anúncio. */
+const CABECALHO_DE_ANUNCIO = /^Anúncio( do (Facebook|Instagram)|:)/;
+/** Texto pronto que o anúncio preenche para a pessoa. */
+const TEXTO_DE_ANUNCIO = /tenho interesse e queria mais informações|vim pelo anúncio/i;
+export const veioDeAnuncio = (texto: string) => CABECALHO_DE_ANUNCIO.test(texto) || TEXTO_DE_ANUNCIO.test(texto);
+
+const JUNTO = 60_000;
 /**
- * Resposta automática: o mesmo texto da clínica, como primeira resposta em até um minuto, em pelo menos cinco conversas.
- * Recebe pares de primeira mensagem do contato e primeira da clínica.
+ * Textos que o WhatsApp da clínica manda sozinho, como saudação e aviso de ausência: o mesmo texto em pelo menos cinco
+ * conversas, quase sempre a menos de um minuto de uma mensagem do contato. Texto pronto que alguém cola demora mais.
  */
-export function textosAutomaticos(pares: { atrasoMs: number; texto: string }[]) {
-  const vezes = new Map<string, number>();
-  for (const p of pares) if (p.atrasoMs <= 60_000) vezes.set(p.texto, (vezes.get(p.texto) ?? 0) + 1);
-  return new Set([...vezes].filter(([, n]) => n >= 5).map(([t]) => t));
+export function textosAutomaticos(conversas: { de: Mensagem["de"]; em: number; texto: string }[][]) {
+  const vistos = new Map<string, { conversas: Set<number>; junto: number; total: number }>();
+  for (const [c, mensagens] of conversas.entries()) {
+    for (const [i, m] of mensagens.entries()) {
+      if (m.de !== "clinica" || m.texto.startsWith("[")) continue;
+      const x = vistos.get(m.texto) ?? { conversas: new Set(), junto: 0, total: 0 };
+      vistos.set(m.texto, x);
+      x.total++;
+      const vizinha = (passo: 1 | -1) => {
+        for (let j = i + passo; mensagens[j] && Math.abs(mensagens[j].em - m.em) <= JUNTO; j += passo) if (mensagens[j].de === "contato") return true;
+        return false;
+      };
+      if (vizinha(-1) || vizinha(1)) {
+        x.junto++;
+        x.conversas.add(c);
+      }
+    }
+  }
+  return new Set([...vistos].filter(([t, x]) => CABECALHO_DE_ANUNCIO.test(t) || (x.conversas.size >= 5 && x.junto >= x.total * 0.8)).map(([t]) => t));
 }
 
 /** Telefone com DDD só em dígitos e com 55 na frente, ou `null` se o contato não for um número. */

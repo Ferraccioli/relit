@@ -11,7 +11,7 @@ import { Tela } from "@/components/Tela";
 import { tentarLeitura } from "@/acoes/clinica";
 import { sql } from "@/lib/banco.ts";
 import { temMesGratis } from "@/lib/cobranca.ts";
-import { faixa, preco, valorCurto } from "@/lib/dinheiro.ts";
+import { faixa, precoCheio, valorCurto } from "@/lib/dinheiro.ts";
 import { MINIMO_COMERCIAIS, ehCirurgia, porPotencial, valorDoPaciente } from "@/lib/motor.ts";
 import { nomeDoNumero } from "@/lib/nomes.ts";
 import { acoes, filtrar, filtroDa, lerDiagnostico, quemRetomar, resumir, type Diagnostico, type Filtro } from "@/lib/painel.ts";
@@ -52,7 +52,7 @@ async function Lendo({ d }: { d: Diagnostico }) {
             <>
               <div className="col" style={{ gap: 8 }}>
                 <h2 className="h2">A leitura parou</h2>
-                <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>{d.erro === "sem-ia" ? "Falta ligar a chave da IA para ler conversas enviadas por arquivo." : d.erro === "apagadas" ? "As mensagens foram apagadas depois de 14 dias. Envie o arquivo de novo em Configurações, WhatsApp." : "Seu pagamento está guardado. Tente de novo em alguns minutos."}</span>
+                <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>{d.erro === "apagadas" ? "As mensagens foram apagadas depois de 14 dias. Envie o arquivo de novo em Configurações, WhatsApp." : "Seu pagamento está guardado. Tente de novo em alguns minutos."}</span>
               </div>
               <Enviar acao={tentarLeitura} feito="Tentando de novo" className="btn" estilo={{ alignSelf: "flex-start" }}>Tentar de novo</Enviar>
             </>
@@ -154,7 +154,7 @@ async function Gratis({ c, d, filtro }: { c: Clinica; d: ComRetrato; filtro: Fil
           </div>
           <span style={{ flex: 1 }} />
           <div className="row" style={{ gap: 8, alignItems: "baseline" }}>
-            <span style={{ fontSize: 44, fontWeight: 300, letterSpacing: -1.6 }}>{preco(PRECO.diagnostico)}</span>
+            <span style={{ fontSize: 44, fontWeight: 300, letterSpacing: -1.6 }}>{precoCheio(PRECO.diagnostico)}</span>
             <span className="mut" style={{ fontSize: 15 }}>uma vez</span>
           </div>
           <div className="row" style={{ gap: 12 }}>

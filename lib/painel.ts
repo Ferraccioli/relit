@@ -149,7 +149,7 @@ export async function listaDeHoje(clinicaId: string, usuarioId: string, agora: D
   const itens = await sql<ItemDaLista[]>`
     select i.id, i.chance, i.valor, i.mensagem, i.estado, i.visto_em, i.entrou_em, e.servico_id, c.numero_id, c.nome, c.telefone, c.chave, e.ultima_em, e.ultima_de, r.nota,
       coalesce(e.analise->>'pedido', '') as pedido, coalesce(e.analise->>'motivo', '') as motivo,
-      (select m.texto from mensagens m where m.conversa_id = c.id and m.em <= e.ultima_em order by m.ordem desc limit 1) as ultima
+      (select m.texto from mensagens m where m.conversa_id = c.id and m.em <= e.ultima_em and not m.automatica and m.de = e.ultima_de order by m.ordem desc limit 1) as ultima
     from itens i join episodios e on e.id = i.episodio_id join conversas c on c.id = e.conversa_id left join retornos r on r.item_id = i.id and r.usuario_id = ${usuarioId}
     where i.clinica_id = ${clinicaId} and (i.estado = 'aberto' or i.feito_em >= ${inicioDoDia(agora)})`;
   return [...itens].sort(porPotencial);

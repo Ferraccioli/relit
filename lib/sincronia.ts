@@ -2,10 +2,10 @@ import "server-only";
 import { json, sql } from "./banco.ts";
 import { preco } from "./dinheiro.ts";
 import { type Cenario, continuar, type ConversaFicticia, conversasDoDia, diaDaChave, type Leitura } from "./gerador.ts";
-import { iaLigada, lerComIa } from "./ia.ts";
-import { mascarar } from "./mascara.ts";
+import { lerEpisodio, ultimaDe } from "./leitura.ts";
 import { type Analise, type Episodio, type Expediente, type Mensagem, type Servico, desfecho, paradoSemMarcar, primeiraResposta, separarEpisodios, situacao, valorDoPaciente } from "./motor.ts";
 import { DIA, inicioDoDia, inicioDoMes, ultimaVez } from "./tempo.ts";
+import { veioDeAnuncio } from "./whatsapp.ts";
 import { type Clinica, type Numero, type Papel, DIAS_SEM_ABRIR, LIMITE } from "./tipos.ts";
 
 /** Dias para trás em que uma conversa simulada ainda pode receber mensagem. */
@@ -83,16 +83,13 @@ export async function receberNovas(n: Numero, c: Cenario, agora: Date) {
   await sql`update numeros set ate = ${agora} where id = ${n.id}`;
 }
 
-/** Texto que o WhatsApp põe na conversa de quem toca num anúncio. */
-export const DE_ANUNCIO = /tenho interesse e queria mais informações/i;
-
 type Entrada = { chave: string; nome: string; anuncio?: boolean; telefone?: string | null; mensagens: (Mensagem & { leitura?: Leitura })[] };
 
 /** Grava conversas e mensagens que ainda não existem e refaz os episódios das conversas tocadas. */
 export async function gravarConversas(n: Pick<Numero, "id" | "clinica_id">, conversas: Entrada[]) {
   for (let i = 0; i < conversas.length; i += 200) {
     const bloco = conversas.slice(i, i + 200);
-    const linhas = bloco.map((c) => ({ clinica_id: n.clinica_id, numero_id: n.id, chave: c.chave, nome: c.nome, telefone: c.telefone ?? null, anuncio: c.anuncio ?? DE_ANUNCIO.test(c.mensagens.find((m) => m.de === "contato")?.texto ?? ""), roteiro: c.mensagens[0]?.leitura ? json(c.mensagens.map((m) => m.leitura)) : null }));
+    const linhas = bloco.map((c) => ({ clinica_id: n.clinica_id, numero_id: n.id, chave: c.chave, nome: c.nome, telefone: c.telefone ?? null, anuncio: c.anuncio ?? c.mensagens.some((m) => veioDeAnuncio(m.texto)), roteiro: c.mensagens[0]?.leitura ? json(c.mensagens.map((m) => m.leitura)) : null }));
     if (!linhas.length) return;
     const gravadas = await sql<{ id: string; chave: string }[]>`
       insert into conversas ${sql(linhas)} on conflict (numero_id, chave) do update set roteiro = excluded.roteiro, nome = excluded.nome returning id, chave`;
@@ -100,7 +97,7 @@ export async function gravarConversas(n: Pick<Numero, "id" | "clinica_id">, conv
     const mensagens = bloco.flatMap((c) => c.mensagens.map((m, ordem) => ({ conversa_id: idDe.get(c.chave)!, ordem, de: m.de, em: m.em, texto: m.texto, automatica: m.automatica ?? false })));
     for (let j = 0; j < mensagens.length; j += 2000) await sql`insert into mensagens ${sql(mensagens.slice(j, j + 2000))} on conflict do nothing`;
     const episodios = bloco.flatMap((c) =>
-      separarEpisodios(c.mensagens).map((e) => ({ clinica_id: n.clinica_id, conversa_id: idDe.get(c.chave)!, inicio: e[0].em, primeira_resposta_em: primeiraResposta(e), ultima_em: e[e.length - 1].em, ultima_de: e[e.length - 1].de, mensagens: e.length })),
+      separarEpisodios(c.mensagens).map((e) => ({ clinica_id: n.clinica_id, conversa_id: idDe.get(c.chave)!, inicio: e[0].em, primeira_resposta_em: primeiraResposta(e), ultima_em: e[e.length - 1].em, ultima_de: ultimaDe(e), mensagens: e.length })),
     );
     if (episodios.length) {
       await sql`insert into episodios ${sql(episodios)} on conflict (conversa_id, inicio) do update set
@@ -112,52 +109,33 @@ export async function gravarConversas(n: Pick<Numero, "id" | "clinica_id">, conv
 /** Situação da análise para o botão "Analisar agora". */
 export const analiseDe = (c: Clinica, agora: Date) => ({ ultima: c.analisada_em && ultimaVez(c.analisada_em, agora), rodando: !!c.analise_pedida_em, pode: podeAnalisar(c, agora) });
 
-/** Lê os episódios que mudaram desde a última leitura. Conversa fictícia sem IA ligada usa a leitura que veio com ela. */
+/** Lê os episódios que mudaram desde a última leitura. Conversa fictícia usa a leitura que veio com ela. */
 export async function lerEpisodios(ids: string[], clinica: Clinica, servicos: Servico[], renovar: () => Promise<unknown>) {
-  const alvo = await sql<{ id: string; conversa_id: string; inicio: Date; ultima_em: Date; nome: string; roteiro: Leitura[] | null; demo: boolean }[]>`
-    select e.id, e.conversa_id, e.inicio, e.ultima_em, c.nome, c.roteiro, n.semente like 'demo-%' as demo
-    from episodios e join conversas c on c.id = e.conversa_id join numeros n on n.id = c.numero_id
+  const alvo = await sql<{ id: string; conversa_id: string; inicio: Date; ultima_em: Date; roteiro: Leitura[] | null }[]>`
+    select e.id, e.conversa_id, e.inicio, e.ultima_em, c.roteiro from episodios e join conversas c on c.id = e.conversa_id
     where e.id = any(${ids}::uuid[]) and e.analisadas < e.mensagens order by e.inicio desc`;
-  const comIa = alvo.filter((e) => iaLigada() && !e.demo);
-  const prontas = alvo.filter((e) => !comIa.includes(e) && e.roteiro);
-  if (prontas.length) {
-    const servicoDe = (assunto: Leitura["assunto"]) => {
-      const r = { "pterígio": /pter/i, catarata: /catar/i, consulta: /consult/i };
-      return assunto ? (servicos.find((s) => r[assunto].test(s.nome))?.id ?? null) : null;
-    };
-    const linhas = prontas.map((e) => {
-      const { assunto, ...analise } = e.roteiro![e.roteiro!.length - 1];
-      return { id: e.id, analise, servico_id: servicoDe(assunto) };
-    });
-    for (let i = 0; i < linhas.length; i += 200) await gravarLeituras(linhas.slice(i, i + 200));
+  for (let i = 0; i < alvo.length; i += 200) {
+    const bloco = alvo.slice(i, i + 200);
+    const mensagens = await sql<(Mensagem & { conversa_id: string })[]>`
+      select conversa_id, de, em, texto, automatica from mensagens where conversa_id = any(${bloco.map((e) => e.conversa_id)}::uuid[]) order by conversa_id, ordem`;
+    const porConversa = Map.groupBy(mensagens, (m) => m.conversa_id);
+    await gravarLeituras(
+      bloco.flatMap((e) => {
+        if (e.roteiro) {
+          const { assunto, ...analise } = e.roteiro[e.roteiro.length - 1];
+          return [{ id: e.id, analise, servico_id: servicoDoRoteiro(assunto, servicos) }];
+        }
+        const dele = (porConversa.get(e.conversa_id) ?? []).filter((m) => m.em >= e.inicio && m.em <= e.ultima_em);
+        return dele.length ? [{ id: e.id, ...lerEpisodio(dele, clinica, servicos) }] : [];
+      }),
+    );
+    await renovar();
   }
-  let falhas = 0;
-  const fila = [...comIa];
-  const atendentes = [clinica.nome];
-  const pedidos = fila.length ? await pedidosDaRecepcao(clinica.id) : [];
-  const operario = async () => {
-    for (let e = fila.shift(); e; e = fila.shift()) {
-      const mensagens = await sql<Mensagem[]>`select de, em, texto, automatica from mensagens where conversa_id = ${e.conversa_id} and em between ${e.inicio} and ${e.ultima_em} order by ordem`;
-      try {
-        const r = await lerComIa({ contato: e.nome, atendentes, mensagens }, clinica, servicos, pedidos, new Date());
-        await gravarLeituras([{ id: e.id, ...r }]);
-      } catch (erro) {
-        falhas++;
-        console.error("leitura falhou", e.id, erro instanceof Error ? erro.message : erro);
-      }
-      await renovar();
-    }
-  };
-  await Promise.all(Array.from({ length: 8 }, operario));
-  return { falhas, semLeitura: alvo.length - comIa.length - prontas.length };
 }
 
-/** O que a recepção escreveu nas últimas mensagens que não serviram, sem dado do paciente. */
-async function pedidosDaRecepcao(clinicaId: string) {
-  const notas = await sql<{ texto: string; nome: string }[]>`
-    select r.texto, c.nome from retornos r join itens i on i.id = r.item_id join episodios e on e.id = i.episodio_id join conversas c on c.id = e.conversa_id
-    where i.clinica_id = ${clinicaId} and r.nota = 'ruim' and r.texto <> '' order by r.criado_em desc limit 12`;
-  return notas.map((n) => mascarar([n.texto], n.nome).falas[0]);
+function servicoDoRoteiro(assunto: Leitura["assunto"], servicos: Servico[]) {
+  const r = { "pterígio": /pter/i, catarata: /catar/i, consulta: /consult/i };
+  return assunto ? (servicos.find((s) => r[assunto].test(s.nome))?.id ?? null) : null;
 }
 
 async function gravarLeituras(linhas: { id: string; analise: Analise; servico_id: string | null }[]) {
@@ -191,11 +169,7 @@ export async function fecharDiagnosticos(clinica: Clinica, servicos: Servico[], 
       await sql`update diagnosticos set erro = 'apagadas' where id = ${d.id}`;
       continue;
     }
-    const { falhas, semLeitura } = await lerEpisodios(d.episodios, clinica, servicos, renovar);
-    if (semLeitura || falhas > d.episodios.length * 0.1) {
-      await sql`update diagnosticos set erro = ${semLeitura ? "sem-ia" : "falha"} where id = ${d.id}`;
-      continue;
-    }
+    await lerEpisodios(d.episodios, clinica, servicos, renovar);
     const retrato = await sql<Episodio[]>`${EPISODIOS} where e.id = any(${d.episodios}::uuid[]) order by e.inicio desc`;
     await sql`update diagnosticos set retrato = ${json(retrato)}, pronto_em = now(), erro = null where id = ${d.id}`;
     await notificar(clinica.id, "gestao", d.tipo === "gratis" ? "Seu diagnóstico ficou pronto" : "Seu diagnóstico completo ficou pronto", "/diagnostico");
