@@ -65,7 +65,7 @@ const SEM_CONVENIO = /\b(nao (atende|aceita|trabalha)\w*[^.]{0,30}(convenio|plan
 const COMUNS = new Set("cirurgia consulta completa completo avaliacao procedimento tratamento aplicacao sessao exame retorno primeira particular geral para com dos das".split(" "));
 /** Como as pessoas escrevem, para o nome que a fala traz de um jeito que a distância entre letras não pega. */
 const APELIDOS: [RegExp, RegExp][] = [
-  [/pterig/, /\bp[ie]?t[ei]r[ie]+[gjd]\w*|\bterigio\b|\bcarne\w* (n?[do]o? )?(meu |olho)|\bcarnosidade|\bpelezinha/],
+  [/pterig/, /\bp[ie]?t[ei]r[ie]+[gjd]\w*|\bterigio\b|\bcarn(?:e|inh)\w* (n?[do]o? )?(meu |olho)|\bcarnosidade|\bpelezinha/],
   [/catarat/, /\bcatarat\w*|\bcataras?ta\b/],
   [/botox|toxina/, /\bbotox\b|\btoxina\b/],
 ];
