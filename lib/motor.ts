@@ -33,8 +33,8 @@ export type Analise = {
   ondeParou: string;
   motivo: string;
   mensagem: string;
-  /** Quem escreveu a mensagem. Sem isto, ela ainda é o modelo das regras. */
-  escrita?: "ia";
+  /** A mensagem escrita com IA, quando alguém da clínica pediu. `mensagem` é o modelo das regras, que orienta a IA e fica de reserva. */
+  pronta?: string;
   pergunta: "preco" | "onde" | "convenio" | "horario" | "pagamento" | null;
   textoErrado: boolean;
 };

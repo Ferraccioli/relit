@@ -57,6 +57,7 @@ input,select,textarea{font-family:inherit}
 .r .nav:not(.on):hover{background:#E6E5E1}
 .r .btn:hover{background:#2C2F36}
 .r .btn2:hover{background:#E8E7E2}
+.r .btn2 path[fill="#FFFFFF"]{fill:currentColor}
 .r .act{height:36px;padding:0 14px;border:none;border-radius:999px;background:#F2F2EF;color:#15171B;font-size:14px;white-space:nowrap}
 .r .act:hover{background:#E8E7E2}
 .r .pw{height:48px;border-radius:14px;background:#F2F2EF;padding:0 6px 0 16px;width:100%;display:flex;align-items:center;gap:4px}

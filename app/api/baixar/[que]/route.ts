@@ -55,7 +55,9 @@ async function diagnostico(c: Clinica) {
     f.apoio("Lido nas conversas. Um paciente pode ter mais de um motivo.");
   }
   f.secao("Quem retomar primeiro");
-  if (pessoas.length) f.tabela(["Paciente", "Temperatura", "Pedido e onde parou", "Mensagem"], pessoas.map((p) => [p.nome, TEMPERATURA[p.chance], `${p.pedido}. ${p.parou}`, p.mensagem.replace("{oi}", oi)]), [1.4, 1, 1.9, 3.2]);
+  // A coluna da mensagem só entra quando alguém já pediu alguma.
+  const comMensagem = pessoas.some((p) => p.mensagem);
+  if (pessoas.length) f.tabela(["Paciente", "Temperatura", "Pedido e onde parou", ...(comMensagem ? ["Mensagem"] : [])], pessoas.map((p) => [p.nome, TEMPERATURA[p.chance], `${p.pedido}. ${p.parou}`, ...(comMensagem ? [p.mensagem.replace("{oi}", oi)] : [])]), comMensagem ? [1.4, 1, 1.9, 3.2] : [1.6, 1, 3]);
   else f.texto("Ninguém parou nos últimos 14 dias.");
   return arquivo(await f.fechar(), "diagnostico-relit.pdf", "application/pdf");
 }

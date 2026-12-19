@@ -89,7 +89,7 @@ export function resumir(eps: Episodio[], c: Clinica, servicos: Servico[], em: Da
 }
 export type Resumo = ReturnType<typeof resumir>;
 
-/** Quem retomar primeiro, entre quem parou nos 14 dias antes de `em`, em ordem de potencial: nome, telefone, chance e quanto pode render. */
+/** Quem retomar primeiro, entre quem parou nos 14 dias antes de `em`, em ordem de potencial: nome, telefone, chance e quanto pode render. `mensagem` fica vazia até alguém pedir. */
 export async function quemRetomar(parados: Episodio[], servicos: Servico[], em: Date) {
   const recentes = parados
     .filter((ep) => ep.ultima_em.getTime() > em.getTime() - 14 * DIA && ep.analise?.mensagem)
@@ -97,9 +97,12 @@ export async function quemRetomar(parados: Episodio[], servicos: Servico[], em: 
     .sort(porPotencial);
   const contatos = await sql<{ id: string; nome: string; telefone: string | null; chave: string }[]>`select id, nome, telefone, chave from conversas where id = any(${recentes.map((r) => r.conversa_id)}::uuid[])`;
   const de = new Map(contatos.map((c) => [c.id, c]));
+  // O retrato do diagnóstico não muda; a mensagem é escrita depois, no episódio.
+  const escritas = await sql<{ id: string; pronta: string }[]>`select id, analise->>'pronta' as pronta from episodios where id = any(${recentes.map((r) => r.id)}::uuid[]) and analise ? 'pronta'`;
+  const pronta = new Map(escritas.map((x) => [x.id, x.pronta]));
   return recentes.flatMap((ep) => {
     const c = de.get(ep.conversa_id);
-    return c ? [{ id: ep.id, nome: nomeDe(c), final: finalDe(c), telefone: c.telefone, chance: ep.chance, valor: ep.valor, pedido: ep.analise!.pedido, parou: ep.analise!.ondeParou, mensagem: ep.analise!.mensagem }] : [];
+    return c ? [{ id: ep.id, nome: nomeDe(c), final: finalDe(c), telefone: c.telefone, chance: ep.chance, valor: ep.valor, pedido: ep.analise!.pedido, parou: ep.analise!.ondeParou, mensagem: pronta.get(ep.id) ?? "" }] : [];
   });
 }
 export type Retomar = Awaited<ReturnType<typeof quemRetomar>>[number];
@@ -124,6 +127,7 @@ export async function previa(c: Clinica, servicos: Servico[], agora: Date) {
 export type Previa = Awaited<ReturnType<typeof previa>>;
 
 export type ItemDaLista = {
+  episodio_id: string;
   id: string;
   chance: Chance;
   servico_id: string | null;
@@ -147,7 +151,7 @@ export type ItemDaLista = {
 /** Itens abertos e os resolvidos hoje, em ordem de potencial. `usuarioId` traz a nota que a pessoa deu a cada mensagem. */
 export async function listaDeHoje(clinicaId: string, usuarioId: string, agora: Date) {
   const itens = await sql<ItemDaLista[]>`
-    select i.id, i.chance, i.valor, i.mensagem, i.estado, i.visto_em, i.entrou_em, e.servico_id, c.numero_id, c.nome, c.telefone, c.chave, e.ultima_em, e.ultima_de, r.nota,
+    select i.id, i.episodio_id, i.chance, i.valor, i.mensagem, i.estado, i.visto_em, i.entrou_em, e.servico_id, c.numero_id, c.nome, c.telefone, c.chave, e.ultima_em, e.ultima_de, r.nota,
       coalesce(e.analise->>'pedido', '') as pedido, coalesce(e.analise->>'motivo', '') as motivo,
       (select m.texto from mensagens m where m.conversa_id = c.id and m.em <= e.ultima_em and not m.automatica and m.de = e.ultima_de order by m.ordem desc limit 1) as ultima
     from itens i join episodios e on e.id = i.episodio_id join conversas c on c.id = e.conversa_id left join retornos r on r.item_id = i.id and r.usuario_id = ${usuarioId}

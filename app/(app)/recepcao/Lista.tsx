@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { darRetorno, devolver, marcarLido, resolver } from "@/acoes/lista";
 import { type Analise, BotaoAnalisar, UltimaAnalise } from "@/components/Analisar";
+import { BotaoGerar, useGerar } from "@/components/Gerar";
 import { FiltroNumero } from "@/components/FiltroNumero";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
@@ -10,7 +11,7 @@ import type { Nivel } from "@/lib/motor.ts";
 import { Topo } from "@/components/Topo";
 import type { ItemDaLista } from "@/lib/painel.ts";
 
-type Item = Pick<ItemDaLista, "id" | "chance" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem" | "nota"> & { nivel: Nivel; valor: string; conta?: string; lido: boolean; numero: string; contato: string; prazo: string; vencido: boolean; ultimaDe: string; ultimaEm: string };
+type Item = Pick<ItemDaLista, "id" | "chance" | "estado" | "nome" | "telefone" | "motivo" | "ultima" | "mensagem" | "nota"> & { episodio: string; nivel: Nivel; valor: string; conta?: string; lido: boolean; numero: string; contato: string; prazo: string; vencido: boolean; ultimaDe: string; ultimaEm: string };
 type Aba = "todos" | Nivel;
 type Props = { itens: Item[]; dia: string; diaSo: string; numeros: { id: string; nome: string }[]; analise: Analise; primeiro: string | null; faixa?: React.ReactNode };
 
@@ -22,6 +23,7 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
   const [escolhido, setEscolhido] = useState<string | null>(primeiro);
   const [lidos, setLidos] = useState<Record<string, boolean>>({});
   const [textos, setTextos] = useState<Record<string, string>>({});
+  const { geradas, estado, gerar } = useGerar();
   const [ultimo, setUltimo] = useState<{ id: string; aviso: string } | null>(null);
   // O clique vale na hora; o servidor confirma na próxima versão da tela.
   const [mudados, setMudados] = useState<Record<string, Item["estado"]>>({});
@@ -31,7 +33,8 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
   const feitos = todos.filter((i) => i.estado !== "aberto");
   const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.nivel === aba);
   const atual = naAba.find((i) => i.id === escolhido) ?? naAba[0];
-  const texto = atual ? (textos[atual.id] ?? atual.mensagem) : "";
+  const pronta = atual ? (geradas[atual.episodio] ?? atual.mensagem) : "";
+  const texto = atual ? (textos[atual.id] ?? pronta) : "";
   const zerada = !pendentes.length;
   const aberto = atual?.id;
   const falta = !!atual && !atual.lido && !lidos[atual.id];
@@ -51,6 +54,10 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
     setMudados({ ...mudados, [atual.id]: como });
     setUltimo({ id: atual.id, aviso: `${como === "mandado" ? "Retomado" : "Fora da lista"}: ${atual.nome}` });
     void resolver(atual.id, como, texto);
+  };
+  // A mensagem gerada troca o que estava escrito. Se não sair, o texto da recepção continua.
+  const escrever = async (i: Item) => {
+    if (await gerar(i.episodio)) setTextos((t) => Object.fromEntries(Object.entries(t).filter(([id]) => id !== i.id)));
   };
   const desfazer = (id: string) => {
     setMudados({ ...mudados, [id]: "aberto" });
@@ -140,14 +147,14 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
                 </div>
               </div>
               <label className="col" style={{ gap: 10, flex: "0 1 198px", minHeight: 128 }}>
-                <span className="lbl">Mensagem pronta, edite se quiser</span>
-                <textarea className="edit" value={texto} onChange={(e) => setTextos({ ...textos, [atual.id]: e.target.value })} />
+                <span className="lbl">{pronta ? "Mensagem pronta, edite se quiser" : "Mensagem"}</span>
+                <textarea className="edit" value={texto} readOnly={estado[atual.episodio] === "gerando"} placeholder="Gere uma mensagem pronta ou escreva a sua." onChange={(e) => setTextos({ ...textos, [atual.id]: e.target.value })} />
               </label>
-              <Serve key={atual.id} id={atual.id} nota={atual.nota} />
+              {pronta ? <Serve key={atual.id} id={atual.id} nota={atual.nota} /> : <BotaoGerar principal estado={estado[atual.episodio]} gerar={() => void escrever(atual)} />}
               <span style={{ flex: 1 }} />
               <div className="row" style={{ gap: 10 }}>
-                <a className="btn wa" href={link} target="_blank" rel="noopener" onClick={() => fechar("mandado")}><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>
-                <button type="button" className="btn2" onClick={() => void navigator.clipboard.writeText(texto).then(() => fechar("mandado"))}><Icone nome="copiar" tam={18} />Copiar mensagem</button>
+                <a className={texto.trim() ? "btn wa" : "btn2"} href={link} target="_blank" rel="noopener" onClick={() => fechar("mandado")}><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>
+                <button type="button" className="btn2" disabled={!texto.trim()} onClick={() => void navigator.clipboard.writeText(texto).then(() => fechar("mandado"))}><Icone nome="copiar" tam={18} />Copiar mensagem</button>
               </div>
             </>
           )}

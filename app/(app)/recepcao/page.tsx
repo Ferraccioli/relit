@@ -39,6 +39,7 @@ export default async function Recepcao({ searchParams }: PageProps<"/recepcao">)
     const prazo = prazoDo(i.entrou_em, c, agora);
     return {
       id: i.id,
+      episodio: i.episodio_id,
       chance: i.chance,
       nivel: nivelDe(i),
       valor: i.valor ? valorCurto(i.valor) : "",

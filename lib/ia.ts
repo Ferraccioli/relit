@@ -8,12 +8,9 @@ export const iaLigada = () => !!process.env.ANTHROPIC_API_KEY;
 const MODELO = "claude-opus-5-5";
 const aberto = globalThis as { relitIa?: Anthropic };
 
-/** Chave recusada ou conta sem crédito: as próximas chamadas falhariam igual. */
-export const semVolta = (e: unknown) => e instanceof Anthropic.AuthenticationError || e instanceof Anthropic.PermissionDeniedError || e instanceof Anthropic.BadRequestError;
-
 /** Escreve a mensagem pronta com o Claude. Nome, telefone e documento viram marcas antes de sair daqui. Volta nulo quando o texto não passa na conferência. */
 export async function escreverComIa(conversa: Conversa, clinica: Clinica, servicos: Servico[], pedidos: string[], agora: Date) {
-  const ia = (aberto.relitIa ??= new Anthropic({ timeout: 30_000 }));
+  const ia = (aberto.relitIa ??= new Anthropic({ timeout: 20_000, maxRetries: 1 }));
   const r = await ia.beta.messages.create({
     model: MODELO,
     max_tokens: 4000,
