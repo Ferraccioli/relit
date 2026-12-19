@@ -134,7 +134,7 @@ async function DiagnosticoPago({ c, email, contas }: { c: Clinica; email: string
         <div className="panel col" style={{ gap: 20 }}>
           <span className="h3">Incluído</span>
           <Linha icone="balao" nome="Motivos de perda e objeções" sob={d?.retrato ? `Lidos nas ${mil(d.retrato.length)} conversas` : "Lendo as conversas"}><Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14 }}>Abrir</Link></Linha>
-          <Linha icone="lista" nome="Lista de quem retomar" sob={retomar === null ? "Com a mensagem pronta" : `${mil(retomar)} ${retomar === 1 ? "conversa" : "conversas"}, com a mensagem pronta`}><Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14 }}>Abrir</Link></Linha>
+          <Linha icone="lista" nome="Lista de quem retomar" sob={retomar === null ? "Com a mensagem a um clique" : `${mil(retomar)} ${retomar === 1 ? "conversa" : "conversas"}, com a mensagem a um clique`}><Link href="/diagnostico" className="btn2" style={{ height: 40, fontSize: 14 }}>Abrir</Link></Linha>
           <CartaoSalvo c={c} email={email} />
         </div>
       </div>

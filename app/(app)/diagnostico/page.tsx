@@ -142,13 +142,13 @@ async function Gratis({ c, d, filtro }: { c: Clinica; d: ComRetrato; filtro: Fil
                 ))}
             </tbody>
           </table>
-          <span className="mut" style={{ fontSize: 14, paddingTop: 4 }}>Nome, telefone e mensagem pronta de cada um ficam no diagnóstico completo.</span>
+          <span className="mut" style={{ fontSize: 14, paddingTop: 4 }}>Nome e telefone de cada um, com a mensagem a um clique, ficam no diagnóstico completo.</span>
         </div>
         <div className="quente col" style={{ gap: 20, padding: 32 }}>
           <Ilustra nome="lista" altura={110} />
           <h2 className="h2">{n > 1 ? `Libere os ${mil(n)}${r.quentes > 1 ? `, começando pelos ${mil(r.quentes)} mais quentes` : ""}` : "Libere a lista completa"}</h2>
           <div className="col" style={{ gap: 10, fontSize: 15 }}>
-            {["Últimos 30 dias, até 1.000 conversas", "Nome, telefone e mensagem pronta de cada paciente", "Primeiro mês de acompanhamento grátis"].map((x) => (
+            {["Últimos 30 dias, até 1.000 conversas", "Nome e telefone de cada paciente, com a mensagem a um clique", "Primeiro mês de acompanhamento grátis"].map((x) => (
               <span key={x} className="row" style={{ gap: 10 }}><Icone nome="check" tam={18} cor="#1E6B3E" />{x}</span>
             ))}
           </div>

@@ -4,7 +4,7 @@ import { useState } from "react";
 const CARTOES = [
   ["Achamos quem quase marcou", "Pedido de preço, pergunta de horário, conversa que parou numa pergunta da clínica: cada sinal conta."],
   ["Calculamos quanto cada um pode render", "Preço do serviço vezes a chance de marcar. Quem vale mais aparece primeiro."],
-  ["A recepção recebe a mensagem pronta", "Para cada paciente, um texto para copiar e mandar no WhatsApp da clínica."],
+  ["A recepção gera a mensagem em um clique", "Para cada paciente, um texto para conferir, copiar e mandar no WhatsApp da clínica."],
 ];
 
 /** O que o Relit faz com as conversas, para ler enquanto o histórico chega. Os três textos ocupam o mesmo lugar, para a altura não pular. */

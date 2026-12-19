@@ -8,7 +8,7 @@ import { Icone } from "./Icone";
 const PASSOS = [
   { titulo: "Conecte o WhatsApp", texto: "Pelo caminho oficial da Meta, com o celular da clínica em mãos. Leva cerca de [30] minutos.", img: "conectar", alt: "Último passo do primeiro acesso: o código para conectar o WhatsApp aparece depois de criar a conta" },
   { titulo: "Veja o diagnóstico grátis", texto: "Lemos as 100 conversas mais recentes e mostramos quem parou perto de marcar e quanto isso vale.", img: "sincronizando", alt: "Relit recebendo o histórico, com a prévia do diagnóstico grátis" },
-  { titulo: "Retome quem vale mais", texto: "Quando quiser, a recepção pede uma análise nova, copia a mensagem e envia pelo WhatsApp da clínica.", img: "recepcao-depois", alt: "A tela da recepção no Relit, com quem retomar e a mensagem pronta" },
+  { titulo: "Retome quem vale mais", texto: "Quando quiser, a recepção pede uma análise nova, gera a mensagem e envia pelo WhatsApp da clínica.", img: "recepcao-depois", alt: "A tela da recepção no Relit, com quem retomar e a mensagem pronta" },
 ];
 
 export function ComoFunciona() {
@@ -36,10 +36,10 @@ export function ComoFunciona() {
 }
 
 const PERGUNTAS = [
-  ["O que é o Relit?", "É uma plataforma de inteligência comercial para clínicas que atendem pelo WhatsApp. Ela lê as conversas, encontra os pacientes que quase marcaram e mostra à recepção quem retomar primeiro, com a mensagem pronta."],
+  ["O que é o Relit?", "É uma plataforma de inteligência comercial para clínicas que atendem pelo WhatsApp. Ela lê as conversas, encontra os pacientes que quase marcaram e mostra à recepção quem retomar primeiro, com a mensagem a um clique."],
   ["Como saber quantos pacientes minha clínica deixa de agendar no WhatsApp?", "Contando as conversas em que o paciente pediu preço ou horário e não marcou. O diagnóstico grátis faz essa conta nas 100 conversas mais recentes e estima o potencial de retorno."],
   ["Por que o paciente pede o preço e some?", "Na maioria das vezes, a conversa parou numa pergunta da clínica ou ninguém voltou a falar com ele depois do preço. O diagnóstico mostra o motivo de cada conversa, com o trecho que comprova."],
-  ["O Relit responde os pacientes?", "Não. Ele lê as conversas e sugere a mensagem. Quem envia é sempre a sua recepção, pelo WhatsApp da clínica."],
+  ["O Relit responde os pacientes?", "Não. Ele lê as conversas e, quando a recepção pede, sugere a mensagem. Quem envia é sempre a sua recepção, pelo WhatsApp da clínica."],
   ["Preciso trocar de número, de CRM ou de sistema de agenda?", "Não. Você continua com o mesmo número, o mesmo WhatsApp Business e os mesmos sistemas."],
   ["O Relit substitui a minha agência de marketing?", "Não. A agência segue cuidando dos anúncios e a recepção, do atendimento. O Relit mostra o que acontece entre os dois, para clínica e agência ajustarem juntas."],
   ["Muda alguma coisa no meu WhatsApp?", "Cinco pontos, e mostramos todos antes de você conectar: listas de transmissão viram só leitura, mensagens temporárias são desligadas, aparelhos conectados entram de novo, a recepção usa o WhatsApp Web em vez do programa para Windows e o celular precisa abrir o aplicativo a cada 13 dias."],

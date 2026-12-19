@@ -86,7 +86,7 @@ export default async function Planos() {
           valor={precoCheio(PRECO.diagnostico)}
           por="uma vez"
           antes="Tudo do grátis, mais:"
-          itens={["Últimos 30 dias, até 1.000 conversas", !comprou && parados > 1 ? `Os ${mil(parados)} com chance de marcar e a mensagem de cada um` : "Quem tem chance de marcar e a mensagem de cada um", "Motivos de perda e objeções lidos nas conversas", "Primeiro mês de acompanhamento grátis"]}
+          itens={["Últimos 30 dias, até 1.000 conversas", !comprou && parados > 1 ? `Os ${mil(parados)} com chance de marcar, com a mensagem a um clique` : "Quem tem chance de marcar, com a mensagem a um clique", "Motivos de perda e objeções lidos nas conversas", "Primeiro mês de acompanhamento grátis"]}
         >
           {comprou ? <Link href="/diagnostico" className="btn2" style={{ width: "100%" }}>Abrir diagnóstico</Link> : <Link href="/pagamento?produto=diagnostico" className="btn2" style={{ width: "100%" }}>Comprar diagnóstico</Link>}
         </Cartao>
