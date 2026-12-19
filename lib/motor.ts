@@ -33,6 +33,8 @@ export type Analise = {
   ondeParou: string;
   motivo: string;
   mensagem: string;
+  /** Quem escreveu a mensagem. Sem isto, ela ainda é o modelo das regras. */
+  escrita?: "ia";
   pergunta: "preco" | "onde" | "convenio" | "horario" | "pagamento" | null;
   textoErrado: boolean;
 };

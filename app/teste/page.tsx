@@ -7,6 +7,7 @@ import { sql } from "@/lib/banco.ts";
 import { asaasLigado } from "@/lib/cobranca.ts";
 import { usuarioAtual } from "@/lib/sessao.ts";
 import { ha } from "@/lib/tempo.ts";
+import { iaLigada } from "@/lib/ia.ts";
 import { lerNumeros } from "@/lib/sincronia.ts";
 import { Autorizar, Clinicas, Endereco, Estados, Tirar } from "./Painel";
 
@@ -29,6 +30,7 @@ export default async function Teste() {
   const ocupada = !oficial && numeros.length > 0;
   const nomeDaAtual = clinicas[0]?.nome || "clínica sem nome";
   const ligadas: [string, boolean, string][] = [
+    ["Mensagem pronta com IA", iaLigada(), "Sem a chave, vale o modelo de cada situação."],
     ["Asaas de teste", asaasLigado(), "Sem a chave, o pagamento é encenado."],
     ["Envio de e-mail", !!process.env.RESEND_API_KEY, "Sem domínio, as mensagens ficam só aqui embaixo."],
   ];
@@ -39,7 +41,7 @@ export default async function Teste() {
           <h1 className="h2" style={{ fontSize: 32 }}>Painel de teste</h1>
           <Link href="/inicio" className="btn2"><Icone nome="voltar" tam={18} />Voltar ao Relit</Link>
         </div>
-        <div className="panel" style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 24 }}>
+        <div className="panel" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 24 }}>
           {ligadas.map(([nome, on, sem]) => (
             <div key={nome} className="col" style={{ gap: 8, alignItems: "flex-start" }}>
               <div className="row" style={{ gap: 10 }}><span style={{ fontSize: 16, fontWeight: 500 }}>{nome}</span><span className={on ? "chip ok" : "chip neu"}>{on ? "Ligado" : "Desligado"}</span></div>
