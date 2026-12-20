@@ -19,7 +19,7 @@ import { type Relatorio, filtroDa, mesesComRelatorio, planoMedido, porcentagem, 
 import { prepararGestao } from "@/lib/rotina.ts";
 import { lerNumeros, lerServicos } from "@/lib/sincronia.ts";
 import { chaveDia, diaDoMes, duracao, inicioDoMes, nomeDoMes } from "@/lib/tempo.ts";
-import { TrocarMes } from "./TrocarMes";
+import { TrocarMes } from "@/components/TrocarMes";
 
 export const metadata: Metadata = { title: "Relatórios" };
 export const maxDuration = 300;

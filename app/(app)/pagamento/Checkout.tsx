@@ -137,7 +137,7 @@ export function Checkout(p: Props) {
           ) : (
             <div className="col" style={{ gap: 16 }}>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                <Campo rotulo="CNPJ da clínica" value={boleto.documento} inputMode="numeric" placeholder="00.000.000/0001-00" onChange={(e) => setBoleto({ ...boleto, documento: p.cnpj ? mascaraCnpj(e.target.value) : mascaraDocumento(e.target.value) })} />
+                <Campo rotulo="CNPJ da clínica" value={boleto.documento} placeholder="00.000.000/0001-00" onChange={(e) => setBoleto({ ...boleto, documento: p.cnpj ? mascaraCnpj(e.target.value) : mascaraDocumento(e.target.value) })} />
                 <Campo rotulo="Enviar para" type="email" value={boleto.email} onChange={(e) => setBoleto({ ...boleto, email: e.target.value })} />
               </div>
               <span className="row mut" style={{ gap: 8, fontSize: 14 }}><Icone nome="relogio" tam={16} />Vence em 3 dias. O acesso libera quando o banco confirmar, em até 2 dias úteis.</span>

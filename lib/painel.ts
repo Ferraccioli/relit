@@ -240,10 +240,12 @@ export async function numerosDoInicio(c: Clinica, servicos: Servico[], agora: Da
 }
 
 /** Meses fechados com acompanhamento, do mais novo para o mais antigo. O relatório sai no dia 1º do mês seguinte. */
-export function mesesComRelatorio(c: Clinica, agora: Date) {
+export const mesesComRelatorio = (c: Clinica, agora: Date) => (c.assinada_em ? mesesEntre(c.assinada_em, inicioDoMes(agora, -1)) : []);
+
+/** Os meses de `ate` para trás até o de `desde`, no máximo doze. */
+function mesesEntre(desde: Date, ate: Date) {
   const meses: Date[] = [];
-  if (!c.assinada_em) return meses;
-  for (let m = inicioDoMes(agora, -1); m >= inicioDoMes(c.assinada_em) && meses.length < 12; m = inicioDoMes(m, -1)) meses.push(m);
+  for (let m = inicioDoMes(ate); m >= inicioDoMes(desde) && meses.length < 12; m = inicioDoMes(m, -1)) meses.push(m);
   return meses;
 }
 
@@ -467,6 +469,13 @@ export function mesEmTexto(r: Relatorio) {
     `${r.desfechos.total.toLocaleString("pt-BR")} conversas retomadas, ${r.desfechos.agendou.toLocaleString("pt-BR")} marcaram${r.voltou ? ` (${valorCurto(r.voltou)} na agenda)` : ""}.`,
     `Primeira resposta no horário: ${duracao(r.resposta.dentro)}. Fora do horário: ${duracao(r.resposta.fora)}.`,
   ].join("\n");
+}
+
+/** O mês atual e os anteriores em que alguma clínica da agência já tinha conversa analisada. */
+export async function mesesDaAgencia(agenciaId: string, agora: Date) {
+  const [{ desde }] = await sql<{ desde: Date | null }[]>`
+    select min(e.inicio) as desde from episodios e join clinicas c on c.id = e.clinica_id where c.agencia_id = ${agenciaId} and c.agencia_ativa and c.passo = 5 and e.analise is not null`;
+  return mesesEntre(desde ?? agora, agora);
 }
 
 /** Números de cada clínica da agência no mês, de quem tem mais a recuperar para quem tem menos. Nada de conversa, nome ou telefone. */

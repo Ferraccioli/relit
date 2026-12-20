@@ -75,7 +75,7 @@ export function Passos(p: Props) {
                 <div className="col" style={{ gap: 16 }}>
                   <Campo rotulo="Nome da clínica" autoFocus maxLength={80} value={sobre.nome} onChange={(e) => setSobre({ ...sobre, nome: e.target.value })} />
                   <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
-                    <Campo rotulo="CNPJ" inputMode="numeric" placeholder="00.000.000/0000-00" value={sobre.cnpj} onChange={(e) => setSobre({ ...sobre, cnpj: mascaraCnpj(e.target.value) })} />
+                    <Campo rotulo="CNPJ" placeholder="00.000.000/0000-00" value={sobre.cnpj} onChange={(e) => setSobre({ ...sobre, cnpj: mascaraCnpj(e.target.value) })} />
                     <Campo rotulo="Cidade" maxLength={80} placeholder="Cidade, UF" value={sobre.cidade} onChange={(e) => setSobre({ ...sobre, cidade: e.target.value })} />
                   </div>
                   <label className="field">

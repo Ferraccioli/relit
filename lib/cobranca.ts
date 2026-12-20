@@ -1,6 +1,7 @@
 import "server-only";
 import { randomInt } from "node:crypto";
 import { json, sql } from "./banco.ts";
+import { soDocumento } from "./nomes.ts";
 import { lerClinica, pedirDiagnostico } from "./sincronia.ts";
 import { DIA, chaveDia, instante, partes } from "./tempo.ts";
 import { type Cartao, type Clinica, DIAS_ATE_PAUSAR, PRECO } from "./tipos.ts";
@@ -45,7 +46,7 @@ async function asaas<T>(caminho: string, corpo?: unknown): Promise<T> {
   return dados;
 }
 
-const cliente = async (t: Titular) => (await asaas<{ id: string }>("/customers", { name: t.nome, cpfCnpj: digitos(t.documento), email: t.email, notificationDisabled: true })).id;
+const cliente = async (t: Titular) => (await asaas<{ id: string }>("/customers", { name: t.nome, cpfCnpj: soDocumento(t.documento), email: t.email, notificationDisabled: true })).id;
 
 export function bandeira(numero: string) {
   const n = digitos(numero);
@@ -62,7 +63,7 @@ function cartaoNoAsaas(c: DadosDoCartao) {
   const [mes, ano] = c.validade.split("/");
   return {
     creditCard: { holderName: c.nome, number: digitos(c.numero), expiryMonth: mes, expiryYear: `20${ano}`, ccv: c.codigo },
-    creditCardHolderInfo: { name: c.nome, email: c.email, cpfCnpj: digitos(c.documento), postalCode: digitos(c.cep), addressNumber: c.numeroEndereco, addressComplement: c.complemento || undefined, phone: digitos(c.telefone) },
+    creditCardHolderInfo: { name: c.nome, email: c.email, cpfCnpj: soDocumento(c.documento), postalCode: digitos(c.cep), addressNumber: c.numeroEndereco, addressComplement: c.complemento || undefined, phone: digitos(c.telefone) },
   };
 }
 

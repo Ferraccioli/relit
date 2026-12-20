@@ -26,7 +26,7 @@ export function FormClinica({ c, email, admin }: { c: Pick<Clinica, "nome" | "cn
       </div>
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "16px 20px" }}>
         <Campo rotulo="Nome da clínica" name="nome" defaultValue={c.nome} maxLength={80} required />
-        <Campo rotulo="CNPJ" name="cnpj" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} inputMode="numeric" placeholder="00.000.000/0001-00" />
+        <Campo rotulo="CNPJ" name="cnpj" value={cnpj} onChange={(e) => setCnpj(mascaraCnpj(e.target.value))} placeholder="00.000.000/0000-00" />
         <Campo rotulo="Telefone da clínica" name="telefone" value={telefone} onChange={(e) => setTelefone(mascaraTelefone(e.target.value))} inputMode="tel" placeholder="(00) 00000-0000" />
         <label className="field">
           <span className="lbl">Especialidade</span>

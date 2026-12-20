@@ -5,13 +5,14 @@ import { Avatar } from "@/components/Avatar";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
 import { Tela } from "@/components/Tela";
+import { TrocarMes } from "@/components/TrocarMes";
 import { acessoDaAgencia } from "@/lib/agencia.ts";
 import { faixa } from "@/lib/dinheiro.ts";
-import { assuntosDaAgencia, clinicasDaAgencia, porcentagem } from "@/lib/painel.ts";
+import { assuntosDaAgencia, clinicasDaAgencia, mesesDaAgencia, porcentagem } from "@/lib/painel.ts";
 import { diasUteisDepois } from "@/lib/motor.ts";
 import { expediente } from "@/lib/sincronia.ts";
 import { Convidar } from "./Convidar";
-import { duracao, inicioDoMes, nomeDoMes, ultimaVez } from "@/lib/tempo.ts";
+import { chaveDia, duracao, inicioDoMes, nomeDoMes, ultimaVez } from "@/lib/tempo.ts";
 
 export const metadata: Metadata = { title: "Clínicas" };
 
@@ -26,8 +27,9 @@ const emDez = (n: number | null) => (n === null ? "-" : `${n} em 10`);
 export default async function PaginaAgencia({ searchParams }: PageProps<"/agencia">) {
   const { usuario, agencia } = await acessoDaAgencia();
   const agora = new Date();
-  const anterior = (await searchParams).mes === "anterior";
-  const mes = inicioDoMes(agora, anterior ? -1 : 0);
+  const [q, datas] = await Promise.all([searchParams, mesesDaAgencia(agencia.id, agora)]);
+  const meses = datas.map((data) => ({ data, chave: chaveDia(data).slice(0, 7), nome: maiuscula(nomeDoMes(data)) }));
+  const { data: mes, chave } = meses.find((m) => m.chave === q.mes) ?? meses[0];
   const linhas = (await clinicasDaAgencia(agencia.id, mes, agora)).map((l) => {
     const o = l.r.origem;
     return {
@@ -81,17 +83,9 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
         </aside>
         <Tela
           titulo={`Suas clínicas em ${nomeDoMes(mes)}`}
+          junto={meses.length > 1 && <TrocarMes atual={chave} meses={meses.map((m) => ({ chave: m.chave, nome: m.nome }))} />}
           sub={linhas.length === 1 ? `1 clínica compartilha os números com a ${agencia.nome}` : `${linhas.length} clínicas compartilham os números com a ${agencia.nome}`}
-          lado={
-            <>
-              <nav className="origem" aria-label="Período">
-                {[false, true].map((antes) => (
-                  <Link key={String(antes)} href={antes ? "/agencia?mes=anterior" : "/agencia"} className={antes === anterior ? "on" : ""} aria-current={antes === anterior || undefined}>{maiuscula(nomeDoMes(inicioDoMes(agora, antes ? -1 : 0)))}</Link>
-                ))}
-              </nav>
-              <Convidar caminho={`/convite-agencia/${agencia.id}`} />
-            </>
-          }
+          lado={<Convidar caminho={`/convite-agencia/${agencia.id}`} />}
         >
           {linhas.length ? (
             <>

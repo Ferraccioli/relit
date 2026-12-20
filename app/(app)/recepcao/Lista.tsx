@@ -31,10 +31,13 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
   const todos = itens.filter((i) => !numero || i.numero === numero).map((i) => ({ ...i, estado: mudados[i.id] ?? i.estado }));
   const pendentes = todos.filter((i) => i.estado === "aberto");
   const feitos = todos.filter((i) => i.estado !== "aberto");
-  const naAba = aba === "todos" ? pendentes : pendentes.filter((i) => i.nivel === aba);
-  const atual = naAba.find((i) => i.id === escolhido) ?? naAba[0];
+  const daAba = (l: Item[]) => (aba === "todos" ? l : l.filter((i) => i.nivel === aba));
+  const naAba = daAba(pendentes);
+  const feitosNaAba = daAba(feitos);
+  const atual: Item | undefined = [...naAba, ...feitosNaAba].find((i) => i.id === escolhido) ?? naAba[0];
   const pronta = atual ? (geradas[atual.episodio] ?? atual.mensagem) : "";
   const texto = atual ? (textos[atual.id] ?? pronta) : "";
+  const pendente = atual?.estado === "aberto";
   const zerada = !pendentes.length;
   const aberto = atual?.id;
   const falta = !!atual && !atual.lido && !lidos[atual.id];
@@ -49,6 +52,7 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
   const mandados = feitos.filter((i) => i.estado === "mandado").length;
 
   const fechar = (como: "mandado" | "fora") => {
+    if (!atual) return;
     const i = naAba.indexOf(atual);
     setEscolhido((naAba[i + 1] ?? naAba[i - 1])?.id ?? null);
     setMudados({ ...mudados, [atual.id]: como });
@@ -110,16 +114,16 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
                 </button>
               );
             })}
-            {zerada &&
-              feitos.map((i) => (
-                <div key={i.id} className="row" style={{ gap: 12, padding: "12px 16px", minHeight: 64 }}>
-                  <div className="col" style={{ gap: 3, flex: 1, minWidth: 0 }}>
-                    <span style={{ fontSize: 16, fontWeight: 500 }}>{i.nome}</span>
-                    <span className="mut" style={{ fontSize: 14 }}>{i.estado === "mandado" ? "Retomado" : "Fora da lista de hoje"}</span>
-                  </div>
-                  <button type="button" className="act" onClick={() => desfazer(i.id)}>Desfazer</button>
-                </div>
-              ))}
+            {feitosNaAba.length > 0 && <h2 className="lbl" style={{ padding: naAba.length ? "20px 16px 6px" : "12px 16px 6px", fontWeight: 400 }}>Feitos hoje</h2>}
+            {feitosNaAba.map((i) => (
+              <div key={i.id} className={i === atual ? "it on" : "it"} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 0, paddingRight: 16 }}>
+                <button type="button" className="col" aria-current={i === atual || undefined} onClick={() => abrir(i.id)} style={{ gap: 3, flex: 1, minWidth: 0, padding: "12px 0 12px 16px", border: "none", background: "none", textAlign: "left", color: "#15171B" }}>
+                  <span style={{ fontSize: 16, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{i.nome}</span>
+                  <span className="mut" style={{ fontSize: 14 }}>{i.estado === "mandado" ? "Retomado" : "Fora da lista de hoje"}</span>
+                </button>
+                <button type="button" className="act" aria-label={`Desfazer: ${i.nome}`} onClick={() => desfazer(i.id)}>Desfazer</button>
+              </div>
+            ))}
           </div>
         )}
         <div className="det" style={{ overflowY: "auto" }}>
@@ -133,20 +137,22 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
                   </div>
                   <div className="row" style={{ gap: 10 }}>
                     <Selo chance={atual.chance} conta={atual.conta}>{atual.valor && ` · pode render ${atual.valor}`}</Selo>
-                    <span className="mut" style={{ fontSize: 14 }}>Prazo de retorno: <Prazo {...atual} tam={14} /></span>
+                    {pendente && <span className="mut" style={{ fontSize: 14 }}>Prazo de retorno: <Prazo {...atual} tam={14} /></span>}
                   </div>
                   <span className="sub" style={{ fontSize: 16, lineHeight: 1.5 }}>{atual.motivo}</span>
                 </div>
-                <button type="button" className="btn3" onClick={() => fechar("fora")} style={{ color: "#55595F" }}>Não retomar</button>
+                {pendente && <button type="button" className="btn3" onClick={() => fechar("fora")} style={{ color: "#55595F" }}>Não retomar</button>}
               </div>
-              <div className="col" style={{ gap: 10 }}>
+              {/* Retomado e já enviado: a última da conversa é a própria mensagem. */}
+              {(pendente || atual.ultima.trim() !== texto.trim()) && <div className="col" style={{ gap: 10 }}>
                 <span className="lbl">Última mensagem</span>
                 <div className="col" style={{ gap: 4, alignSelf: "flex-start", maxWidth: 660, padding: "12px 18px", borderRadius: 18, background: "#F2F2EF" }}>
                   <span className="mut" style={{ fontSize: 13 }}>{atual.ultimaDe} · {atual.ultimaEm}</span>
                   <span style={{ fontSize: 16, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{atual.ultima}</span>
                 </div>
-              </div>
-              <label className="col" style={{ gap: 10, flex: "0 1 198px", minHeight: 128 }}>
+              </div>}
+              {!pendente && texto.trim() && <Feita key={atual.id} texto={texto} link={atual.estado === "mandado" ? link : undefined} />}
+              {pendente && <><label className="col" style={{ gap: 10, flex: "0 1 198px", minHeight: 128 }}>
                 <span className="lbl">{pronta ? "Mensagem pronta, edite se quiser" : "Mensagem"}</span>
                 <textarea className="edit" value={texto} readOnly={estado[atual.episodio] === "gerando"} placeholder="Gere uma mensagem pronta ou escreva a sua." onChange={(e) => setTextos({ ...textos, [atual.id]: e.target.value })} />
               </label>
@@ -155,7 +161,7 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
               <div className="row" style={{ gap: 10 }}>
                 <a className={texto.trim() ? "btn wa" : "btn2"} href={link} target="_blank" rel="noopener" onClick={() => fechar("mandado")}><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>
                 <button type="button" className="btn2" disabled={!texto.trim()} onClick={() => void navigator.clipboard.writeText(texto).then(() => fechar("mandado"))}><Icone nome="copiar" tam={18} />Copiar mensagem</button>
-              </div>
+              </div></>}
             </>
           )}
           {!atual && !zerada && (
@@ -165,7 +171,7 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
               <button type="button" className="btn2" onClick={() => setAba("todos")}>Ver todos</button>
             </div>
           )}
-          {zerada && (
+          {!atual && zerada && (
             <div className="col" style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 28, textAlign: "center" }}>
               <Ilustra nome="zerada" altura={150} centro />
               <div className="col" style={{ gap: 10, alignItems: "center" }}>
@@ -190,6 +196,24 @@ export function Lista({ itens, dia, diaSo, numeros, analise, primeiro, faixa }: 
 }
 
 const Prazo = ({ prazo, vencido, tam = 13 }: { prazo: string; vencido: boolean; tam?: number }) => <span style={{ fontSize: tam, whiteSpace: "nowrap", color: vencido ? "#B3261E" : "#6B6F77" }}>{prazo}</span>;
+
+/** A mensagem de quem já saiu da lista, para reler ou usar de novo. Copiar aqui não conta outra retomada. */
+function Feita({ texto, link }: { texto: string; link?: string }) {
+  const [copiada, setCopiada] = useState(false);
+  return (
+    <>
+      <div className="col" style={{ gap: 10 }}>
+        <span className="lbl">Sua mensagem</span>
+        <span style={{ maxWidth: 660, padding: "12px 18px", borderRadius: 18, border: "1px solid #E2E1DC", fontSize: 16, lineHeight: 1.5, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{texto}</span>
+      </div>
+      <span style={{ flex: 1 }} />
+      <div className="row" style={{ gap: 10 }}>
+        {link && <a className="btn2" href={link} target="_blank" rel="noopener"><Icone nome="whatsapp" />Abrir no WhatsApp Web</a>}
+        <button type="button" className="btn2" onClick={() => void navigator.clipboard.writeText(texto).then(() => setCopiada(true))}><Icone nome={copiada ? "check" : "copiar"} tam={18} />{copiada ? "Mensagem copiada" : "Copiar mensagem"}</button>
+      </div>
+    </>
+  );
+}
 
 /** Nota da mensagem pronta. O que a recepção escreve ensina as próximas. */
 function Serve({ id, nota: inicial }: { id: string; nota: Item["nota"] }) {

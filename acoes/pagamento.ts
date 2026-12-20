@@ -7,11 +7,13 @@ import { z } from "zod";
 import { json, sql } from "@/lib/banco.ts";
 import { asaasLigado, CobrancaRecusada, cobrar, conferir, confirmar, type DadosDoCartao, guardarCartao, type Pagamento, type Produto, usarMesGratis } from "@/lib/cobranca.ts";
 import { enviar } from "@/lib/correio.ts";
+import { soDocumento } from "@/lib/nomes.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { acessoGestao } from "@/lib/sessao.ts";
 import { diaDoMes } from "@/lib/tempo.ts";
 
 const digitos = (n: number[]) => z.string().refine((v) => n.includes(v.replace(/\D/g, "").length));
+const Documento = z.string().refine((v) => /^(\d{11}|[0-9A-Z]{12}\d{2})$/.test(soDocumento(v)));
 const Validade = z
   .string()
   .regex(/^(0[1-9]|1[0-2])\/\d{2}$/)
@@ -24,7 +26,7 @@ const Cartao = z.object({
   validade: Validade,
   codigo: z.string().regex(/^\d{3,4}$/),
   nome: z.string().trim().min(3).max(80),
-  documento: digitos([11, 14]),
+  documento: Documento,
   email: z.email(),
   telefone: digitos([10, 11]),
   cep: digitos([8]),
@@ -80,7 +82,7 @@ export async function gerarCobranca(produto: string, metodo: "pix" | "boleto", t
   if (aberta) return { pagamento: aberta };
   const documento = titular?.documento || clinica.cnpj;
   const email = titular?.email || usuario.email;
-  if (metodo === "boleto" && (!digitos([11, 14]).safeParse(documento).success || !z.email().safeParse(email).success)) return { erro: "Confira o CNPJ e o e-mail." };
+  if (metodo === "boleto" && (!Documento.safeParse(documento).success || !z.email().safeParse(email).success)) return { erro: "Confira o CNPJ e o e-mail." };
   try {
     const pagamento = await cobrar(clinica, produto, { metodo, titular: { nome: clinica.nome, documento, email } });
     if (pagamento.boleto) await enviar({ para: email, assunto: "Seu boleto do Relit", corpo: `Linha digitável: ${pagamento.boleto.linha}\nVence em ${diaDoMes(pagamento.vence_em!)}.`, link: pagamento.boleto.url ?? undefined, botao: "Abrir boleto" });

@@ -10,6 +10,7 @@ import { enviar, origem } from "@/lib/correio.ts";
 import { type ConversaEnviada, numeroDeArquivo, receberArquivo } from "@/lib/entrada.ts";
 import { servicosIniciais } from "@/lib/especialidades.ts";
 import { HORARIO_PADRAO, cirurgiaPadrao, ehCirurgia, taxaPadrao } from "@/lib/motor.ts";
+import { cnpjValido, mascaraCnpj } from "@/lib/nomes.ts";
 import { trabalhar } from "@/lib/rotina.ts";
 import { novoToken, resumo } from "@/lib/senha.ts";
 import { agenciaDa } from "@/lib/agencia.ts";
@@ -28,7 +29,18 @@ const Servicos = z
   // A segunda taxa só existe na cirurgia.
   .transform((l) => l.map((s) => ({ ...s, cirurgia: ehCirurgia(s.nome) ? s.cirurgia : null })))
   .refine((l) => l.every((s) => !ehCirurgia(s.nome) || s.cirurgia !== null));
-const Sobre = z.object({ nome: z.string().trim().min(1).max(80), cnpj: z.string().trim().max(20), especialidade: z.string().trim().min(1).max(60) });
+const Sobre = z.object({ nome: z.string().trim().min(1, "Escreva o nome da clínica.").max(80), cnpj: z.string().max(20).transform(mascaraCnpj).refine((v) => !v || cnpjValido(v), "Confira o CNPJ."), especialidade: z.string().trim().min(1).max(60) });
+
+/** Grava os dados da clínica. O banco recusa o CNPJ que já é de outra, e aí volta o texto para mostrar. */
+async function semRepetirCnpj(gravar: () => Promise<unknown>): Promise<string | null> {
+  try {
+    await gravar();
+    return null;
+  } catch (e) {
+    if ((e as { constraint_name?: string }).constraint_name !== "clinicas_cnpj") throw e;
+    return "Este CNPJ já tem conta. Entre com o e-mail dela ou peça um convite.";
+  }
+}
 
 async function gestao(): Promise<Acesso> {
   const a = await acesso();
@@ -57,17 +69,21 @@ export async function salvarPasso(passo: 0 | 1, dados: unknown): Promise<string 
   const [m] = await sql<{ clinica_id: string; especialidade: string }[]>`select m.clinica_id, c.especialidade from membros m join clinicas c on c.id = m.clinica_id where m.usuario_id = ${u.id} and m.papel = 'gestao' order by m.criado_em desc limit 1`;
   if (passo === 0) {
     const d = Sobre.extend({ cidade: z.string().trim().max(80) }).safeParse(dados);
-    if (!d.success) return "Escreva o nome da clínica.";
+    if (!d.success) return d.error.issues[0].message;
+    if (!d.data.cnpj) return "Escreva o CNPJ da clínica.";
     let clinicaId = m?.clinica_id;
-    if (m) await sql`update clinicas set ${sql(d.data)}, passo = greatest(passo, 1) where id = ${m.clinica_id}`;
-    else {
+    const repetido = await semRepetirCnpj(async () => {
+      if (m) return sql`update clinicas set ${sql(d.data)}, passo = greatest(passo, 1) where id = ${m.clinica_id}`;
       const [c] = await sql<{ id: string }[]>`insert into clinicas ${sql({ ...d.data, telefone: u.celular, horario: json(HORARIO_PADRAO), passo: 1 })} returning id`;
-      await sql`insert into membros (clinica_id, usuario_id, papel) values (${c.id}, ${u.id}, 'gestao')`;
       clinicaId = c.id;
+    });
+    if (repetido) return repetido;
+    if (!m) {
+      await sql`insert into membros (clinica_id, usuario_id, papel) values (${clinicaId}, ${u.id}, 'gestao')`;
       // Veio pelo convite de uma agência: ela passa a ver os números. A clínica desliga em Equipe quando quiser.
       const jarra = await cookies();
       const agencia = jarra.get("relit_agencia")?.value;
-      if (agencia && /^[0-9a-f-]{36}$/.test(agencia)) await sql`update clinicas set agencia_id = a.id, agencia_ativa = true from agencias a where a.id = ${agencia} and clinicas.id = ${c.id}`;
+      if (agencia && /^[0-9a-f-]{36}$/.test(agencia)) await sql`update clinicas set agencia_id = a.id, agencia_ativa = true from agencias a where a.id = ${agencia} and clinicas.id = ${clinicaId}`;
       jarra.delete("relit_agencia");
     }
     const [tem] = await sql`select 1 from servicos where clinica_id = ${clinicaId} limit 1`;
@@ -166,8 +182,10 @@ export async function reconectar(numeroId: string) {
 export async function salvarClinica(_: Retorno, f: FormData): Promise<Retorno> {
   const { clinica } = await gestao();
   const d = Sobre.extend({ endereco: z.string().trim().max(200) }).safeParse(Object.fromEntries(f));
-  if (!d.success) return { erro: "Escreva o nome da clínica." };
-  await sql`update clinicas set ${sql(d.data)}, telefone = ${String(f.get("telefone") ?? "").slice(0, 20)} where id = ${clinica.id}`;
+  if (!d.success) return { erro: d.error.issues[0].message };
+  if (!d.data.cnpj && clinica.cnpj) return { erro: "Escreva o CNPJ da clínica." };
+  const repetido = await semRepetirCnpj(() => sql`update clinicas set ${sql(d.data)}, telefone = ${String(f.get("telefone") ?? "").slice(0, 20)} where id = ${clinica.id}`);
+  if (repetido) return { erro: repetido };
   revalidatePath("/", "layout");
   return { ok: String(Date.now()) };
 }
