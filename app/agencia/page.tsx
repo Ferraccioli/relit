@@ -1,18 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { sair } from "@/acoes/conta";
+import { TabelaDeAnuncios } from "@/components/Anuncios";
 import { Avatar } from "@/components/Avatar";
 import { Icone } from "@/components/Icone";
 import { Ilustra } from "@/components/Ilustra";
 import { Tela } from "@/components/Tela";
 import { TrocarMes } from "@/components/TrocarMes";
 import { acessoDaAgencia } from "@/lib/agencia.ts";
-import { faixa } from "@/lib/dinheiro.ts";
+import { type Anuncios, repartir } from "@/lib/anuncios.ts";
+import { contasDeAnuncio } from "@/lib/anuncios-contas.ts";
+import { faixa, preco } from "@/lib/dinheiro.ts";
 import { assuntosDaAgencia, clinicasDaAgencia, mesesDaAgencia, porcentagem } from "@/lib/painel.ts";
 import { diasUteisDepois } from "@/lib/motor.ts";
 import { expediente } from "@/lib/sincronia.ts";
 import { Convidar } from "./Convidar";
 import { chaveDia, duracao, inicioDoMes, nomeDoMes, ultimaVez } from "@/lib/tempo.ts";
+import type { Clinica } from "@/lib/tipos.ts";
 
 export const metadata: Metadata = { title: "Clínicas" };
 
@@ -41,6 +45,7 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
       },
     };
   });
+  const anuncios = await Promise.all(linhas.map(async ({ c, r }) => ({ c, a: repartir(r.origem.anuncio, (await contasDeAnuncio(c.id)).contas) })));
   const assuntos = assuntosDaAgencia(linhas, agora);
   const vermelho = (sim: boolean, senao?: React.CSSProperties) => (sim ? { color: "#B3261E", fontWeight: 500 } : senao);
   const soma = (f: (r: (typeof linhas)[number]["r"]) => number) => linhas.reduce((s, l) => s + f(l.r), 0);
@@ -126,6 +131,7 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
                   </div>
                 ))}
               </div>
+              <AnunciosPorClinica linhas={anuncios} />
               <div style={{ display: "grid", gridTemplateColumns: "1.6fr 1fr", gap: 16 }}>
                 <div className="panel col" style={{ gap: 4 }}>
                   <span className="h3" style={{ paddingBottom: 10 }}>Assuntos para as próximas reuniões</span>
@@ -151,6 +157,38 @@ export default async function PaginaAgencia({ searchParams }: PageProps<"/agenci
           )}
         </Tela>
       </div>
+    </div>
+  );
+}
+
+/** Custo e resultado dos anúncios de cada clínica, com as campanhas dentro. Só aparece quando alguma conectou a conta. */
+function AnunciosPorClinica({ linhas }: { linhas: { c: Clinica; a: Anuncios | null }[] }) {
+  const com = linhas.flatMap(({ c, a }) => (a ? [{ c, a }] : [])).sort((x, y) => y.a.total.investimento - x.a.total.investimento);
+  if (!com.length) return null;
+  const custo = (v: number | null) => (v === null ? "-" : preco(v));
+  return (
+    <div className="panel col" style={{ gap: 8 }}>
+      <div className="row" style={{ justifyContent: "space-between", paddingBottom: 12 }}>
+        <span className="h3">Anúncios</span>
+        <span className="mut" style={{ fontSize: 14 }}>Ordem: quem mais investe</span>
+      </div>
+      <div className="an hd">
+        {["Clínica", "Investimento", "Conversas", "Custo por conversa", "Agendaram", "Custo por agendamento", ""].map((x) => <span key={x}>{x}</span>)}
+      </div>
+      {com.map(({ c, a }, i) => (
+        <details key={c.id} open={i === 0}>
+          <summary className="an">
+            <span className="row" style={{ gap: 12, fontWeight: 500 }}><Avatar nome={c.nome} foto={c.logo} de="neutro" tam={36} />{c.nome}</span>
+            <span>{preco(a.total.investimento)}</span>
+            <span>{mil(a.total.conversas)}</span>
+            <span>{custo(a.total.porConversa)}</span>
+            <span>{mil(a.total.agendaram)}<span className="mut"> · {porcentagem(a.total.taxa)}</span></span>
+            <span style={{ fontWeight: 500 }}>{custo(a.total.porAgendamento)}</span>
+            <Icone nome="abaixo" />
+          </summary>
+          <div style={{ padding: "20px 24px 8px", marginBottom: 16, borderRadius: 20, background: "#F7F7F5" }}><TabelaDeAnuncios titulo="Campanha" linhas={a.campanhas} /></div>
+        </details>
+      ))}
     </div>
   );
 }

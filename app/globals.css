@@ -252,6 +252,18 @@ input,select,textarea{font-family:inherit}
 .r .tbl2 th{text-align:right;font-weight:400;font-size:13px;color:#6B6F77;padding:0 0 12px 16px}
 .r .tbl2 th:first-child,.r .tbl2 td:first-child{text-align:left;padding-left:0}
 .r .tbl2 td{text-align:right;padding:14px 0 14px 16px;border-top:1px solid #ECECE8}
+@keyframes lendo{from{transform:translateX(-100%)}to{transform:translateX(250%)}}
+.r .bar.lendo>div{width:40%;animation:lendo 1.4s ease-in-out infinite}
+.r .anuncios th,.r .anuncios td{white-space:nowrap}
+.r .anuncios th:first-child,.r .anuncios td:first-child{width:99%}
+.r .anuncios td:first-child{white-space:normal}
+.r .an{display:grid;grid-template-columns:minmax(0,1fr) 110px 90px 130px 110px 150px 24px;gap:16px;align-items:center;padding:16px 0;border-top:1px solid #ECECE8;font-size:15px}
+.r .an.hd{border-top:none;padding:0 0 10px;font-size:13px;color:#6B6F77}
+.r summary.an{cursor:pointer;list-style:none}
+.r summary.an::-webkit-details-marker{display:none}
+.r summary.an:focus-visible{outline:2px solid #15171B;outline-offset:2px;border-radius:12px}
+.r summary.an>svg{color:#6B6F77;transition:transform .15s}
+.r details[open]>summary.an>svg{transform:rotate(180deg)}
 .r .pilulas{display:flex;gap:4px;padding:4px;border-radius:999px;background:#FFFFFF}
 .r .pilulas button{height:36px;padding:0 14px;border:none;border-radius:999px;cursor:pointer;font-size:14px;background:transparent;color:#3A3D44}
 .r .pilulas button[aria-pressed=true]{background:#15171B;color:#FFFFFF}

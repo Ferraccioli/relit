@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { enviarRelatorio } from "@/acoes/relatorio";
+import { FaixaDeConexao, PainelDeAnuncios } from "@/components/Anuncios";
 import { Enviar } from "@/components/Enviar";
 import { Filtros } from "@/components/Filtros";
 import { Icone } from "@/components/Icone";
@@ -13,6 +14,8 @@ import { Conta, Responsavel, Roteiros } from "./Partes";
 import { Pausada } from "@/components/Pausada";
 import { Tela } from "@/components/Tela";
 import { agenciaDa } from "@/lib/agencia.ts";
+import { contasDeAnuncio } from "@/lib/anuncios-contas.ts";
+import { type Plataforma, repartir } from "@/lib/anuncios.ts";
 import { faixa, preco, valorCurto } from "@/lib/dinheiro.ts";
 import { nomeDoNumero } from "@/lib/nomes.ts";
 import { type Relatorio, filtroDa, mesesComRelatorio, planoMedido, porcentagem, relatorioDoMes, responsaveisDo, roteiros } from "@/lib/painel.ts";
@@ -40,7 +43,10 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
   const q = new URLSearchParams(Object.entries(await searchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : [])));
   const mes = meses.find((m) => chaveDia(m).slice(0, 7) === q.get("mes")) ?? meses[0];
   const servicos = await lerServicos(c.id);
-  const [r, numeros, agencia, quem] = await Promise.all([relatorioDoMes(c, servicos, mes, agora, filtroDa(q)), lerNumeros(c.id), agenciaDa(c), responsaveisDo(c.id)]);
+  const filtro = filtroDa(q);
+  const [r, numeros, agencia, quem, deAnuncio] = await Promise.all([relatorioDoMes(c, servicos, mes, agora, filtro), lerNumeros(c.id), agenciaDa(c), responsaveisDo(c.id), contasDeAnuncio(c.id)]);
+  const anuncios = repartir(r.origem.anuncio, deAnuncio.contas);
+  const faltam: Plataforma[] = !deAnuncio.disponivel ? [] : anuncios ? anuncios.faltam : ["meta", "google"];
   const chave = chaveDia(mes).slice(0, 7);
   const noPdf = new URLSearchParams([...q].filter(([k]) => k !== "mes"));
   const agendaram = r.desfechos.agendou;
@@ -68,6 +74,7 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
         </>
       }
     >
+      {faltam.length > 0 && <FaixaDeConexao faltam={faltam} semCusto={anuncios ? anuncios.semCampanha : r.origem.anuncio.conversas} />}
       <div style={{ display: "grid", gridTemplateColumns: "1.7fr 1fr 1fr 1fr", gap: 16 }}>
         <div className="quente col" style={{ gap: 28, justifyContent: "space-between" }}>
           <span style={{ fontSize: 15, color: "#6A4210" }}>Receita a recuperar</span>
@@ -89,6 +96,9 @@ export default async function Relatorios({ searchParams }: PageProps<"/relatorio
           </div>
         ))}
       </div>
+      {anuncios && (
+        <PainelDeAnuncios a={anuncios} verCampanhas={filtro.anuncio ? undefined : `/relatorios?${new URLSearchParams([...q, ["origem", "anuncio"]])}`} />
+      )}
       <div style={{ display: "grid", gridTemplateColumns: "1.5fr 1fr", gap: 16 }}>
         <div className="panel col" style={{ gap: 20 }}>
           <div className="col" style={{ gap: 12 }}>

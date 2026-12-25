@@ -7,6 +7,7 @@ const ITENS = [
   ["clinica", "Clínica", "clinica", "clinica"],
   ["horario", "Horário e serviços", "relogioMenu", "relogioCheio"],
   ["whatsapp", "WhatsApp", "chat", "chatCheio"],
+  ["anuncios", "Anúncios", "anuncio", "anuncioCheio"],
   ["equipe", "Equipe", "equipe", "equipeCheia"],
   ["avisos", "Avisos", "sino", "sinoCheio"],
   ["conta", "Minha conta", "conta", "contaCheia"],
