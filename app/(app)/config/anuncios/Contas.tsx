@@ -117,7 +117,10 @@ function Conectar({ p, clinica, ocupado, pronto, fechar }: { p: Plataforma; clin
           ))}
         </div>
         <div className="faixa teste">Demonstração: campanhas e valores fictícios.</div>
-        <button type="button" className="btn" onClick={() => setEtapa("autorizar")}>Continuar com o {login}</button>
+        <button type="button" className={p === "google" ? "google" : "btn"} onClick={() => setEtapa("autorizar")}>
+          {p === "google" && <Icone nome="google" />}
+          <span>Continuar com o {login}</span>
+        </button>
       </Janela>
     );
   if (etapa === "autorizar")
