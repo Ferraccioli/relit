@@ -24,7 +24,8 @@ input,select,textarea{font-family:inherit}
 .r .btn2{height:48px;padding:0 22px;border:none;border-radius:999px;background:#F2F2EF;color:#15171B;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap}
 .r .btn3{height:44px;padding:0 4px;border:none;background:none;color:#15171B;font-size:15px;display:inline-flex;align-items:center;gap:6px;text-decoration:underline;text-underline-offset:3px;text-decoration-color:#C9C8C2}
 .r .danger{color:#B3261E}
-.r .google{height:40px;border-radius:999px;background:#FFFFFF;box-shadow:inset 0 0 0 1px #747775;color:#1F1F1F;font-family:var(--roboto),Arial,sans-serif;font-weight:500;font-size:14px;line-height:20px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:10px;border:none;width:100%}
+.r .google,.r .facebook{height:40px;border-radius:999px;background:#FFFFFF;box-shadow:inset 0 0 0 1px #747775;color:#1F1F1F;font-family:var(--roboto),Arial,sans-serif;font-weight:500;font-size:14px;line-height:20px;padding:0 12px;display:flex;align-items:center;justify-content:center;gap:10px;border:none;width:100%}
+.r .facebook{background:#1877F2;box-shadow:none;color:#FFFFFF}
 .r .chip{height:28px;padding:0 10px;border-radius:999px;font-size:13px;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .r .ok{background:#E6F2EA;color:#1E6B3E}
 .r .warn{background:#FBF3E7;color:#8A4B0C}

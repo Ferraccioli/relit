@@ -10,9 +10,9 @@ import { PLATAFORMAS, type Plataforma } from "@/lib/anuncios.ts";
 type Conta = { plataforma: Plataforma; desde: string; caiu: boolean };
 type Etapa = "comeco" | "autorizar" | "conta";
 
-const TEXTO: Record<Plataforma, { traz: string; login: string; campanhas: string }> = {
-  meta: { traz: "Campanhas do Instagram e do Facebook", login: "Facebook", campanhas: "3 campanhas ativas" },
-  google: { traz: "Campanhas da pesquisa do Google", login: "Google", campanhas: "2 campanhas ativas" },
+const TEXTO: Record<Plataforma, { traz: string; login: string; botao: "facebook" | "google"; campanhas: string }> = {
+  meta: { traz: "Campanhas do Instagram e do Facebook", login: "Facebook", botao: "facebook", campanhas: "3 campanhas ativas" },
+  google: { traz: "Campanhas da pesquisa do Google", login: "Google", botao: "google", campanhas: "2 campanhas ativas" },
 };
 
 export function Contas({ clinica, contas, disponivel, abrir }: { clinica: string; contas: Conta[]; disponivel: boolean; abrir: Plataforma | null }) {
@@ -100,7 +100,7 @@ export function Contas({ clinica, contas, disponivel, abrir }: { clinica: string
 function Conectar({ p, clinica, ocupado, pronto, fechar }: { p: Plataforma; clinica: string; ocupado: boolean; pronto: () => void; fechar: () => void }) {
   const [etapa, setEtapa] = useState<Etapa>("comeco");
   const [conta, setConta] = useState(0);
-  const { login, campanhas } = TEXTO[p];
+  const { login, botao, campanhas } = TEXTO[p];
 
   useEffect(() => {
     if (etapa !== "autorizar") return;
@@ -117,8 +117,8 @@ function Conectar({ p, clinica, ocupado, pronto, fechar }: { p: Plataforma; clin
           ))}
         </div>
         <div className="faixa teste">Demonstração: campanhas e valores fictícios.</div>
-        <button type="button" className={p === "google" ? "google" : "btn"} onClick={() => setEtapa("autorizar")}>
-          {p === "google" && <Icone nome="google" />}
+        <button type="button" className={botao} onClick={() => setEtapa("autorizar")}>
+          <Icone nome={botao} />
           <span>Continuar com o {login}</span>
         </button>
       </Janela>
